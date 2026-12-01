@@ -54,7 +54,7 @@ A `settings` entry is an object keyed by setting name; each entry speaks the sch
 | `description` | optional | Help text shown beneath the field in the plugin settings UI. |
 | `link` | optional | URI — URL where the operator obtains this value (e.g. an API-key signup or docs page), rendered as a help link beside the field. |
 | `link_text` | optional | Anchor text for `link`; the settings UI falls back to a generic label when absent. |
-| `tier` | optional | `"standard"` or `"advanced"` — grouping consumed by the settings UI (`SettingsMasker`/`PluginFieldHelp`). When omitted the host derives a default from `required` (required → standard, else advanced). |
+| `tier` | optional | `"standard"` or `"advanced"` — grouping consumed by the settings UI (`SettingsMasker`/`PluginFieldHelp`). When omitted (or unrecognized) the host folds the field to `standard` — never hidden behind the Advanced toggle; `required` fields are always rendered `standard` whatever the manifest declares (`SettingsMasker::normaliseTier`; the vendored schema's `tier` description predates that fold). |
 
 `events` is a flat JSON array of manifest **aliases** such as `"phlix.playback.started"` (schema pattern `^phlix\.[a-z]+(?:\.[a-z_]+)+$`), each checked against `Phlix\Shared\Plugin\EventNameMap` — never class-strings; empty for metadata providers. `signature` stays `null` until the plugin is signed for distribution.
 
