@@ -43,8 +43,29 @@ $descriptions = [
 $changed = 0;
 $skipped = 0;
 
+// Containment anchor (S-example-22 / phlix-example-034): realpath() resolves
+// the '..' segment in $repoRoot so every collected path can be checked against
+// a clean absolute prefix. A repo root that cannot be resolved is fatal — the
+// script would have no basis on which to decide containment.
+$repoReal = realpath($repoRoot);
+if ($repoReal === false) {
+    throw new RuntimeException("Cannot resolve repo root {$repoRoot} — aborting before any file is read.");
+}
+
 foreach (getPHPFiles($repoRoot) as $file) {
     $relativePath = substr($file, strlen($repoRoot) + 1);
+
+    // Refuse symlinks and any path whose realpath leaves the repo root
+    // (S-example-22 / phlix-example-034): the enumeration can surface a symlink
+    // whose target lives outside the plugin, and writing a header through it
+    // would modify files this tool does not own. Guard before the first read so
+    // nothing outside the project root is ever opened.
+    $realFile = realpath($file);
+    if (is_link($file) || $realFile === false || !str_starts_with($realFile, $repoReal . DIRECTORY_SEPARATOR)) {
+        echo "SKIP  {$relativePath}  (symlink or outside repo root — refusing)\n";
+        $skipped++;
+        continue;
+    }
 
     // Skip files that already carry the copyright line.
     $content = readFileOrFail($file);
@@ -55,7 +76,7 @@ foreach (getPHPFiles($repoRoot) as $file) {
     }
 
     // Build the specific docblock for this file.
-    $description = $descriptions[$relativePath] ?? inferDescription($file, $relativePath);
+    $description = $descriptions[$relativePath] ?? inferDescription($content);
     $docblock = str_replace('<one-line description>.', $description . '.', $headerTemplate);
 
     // Insert after <?php, preserving existing content.
@@ -158,12 +179,13 @@ function readFileOrFail(string $file): string
 }
 
 /**
- * Best-effort one-line description derived from namespace / class name.
+ * Best-effort one-line description derived from the file content the caller
+ * already read. Taking the content directly keeps the script single-read
+ * (S-example-22 / phlix-example-039): each PHP file is opened exactly once and
+ * the former vestigial path parameters are gone.
  */
-function inferDescription(string $file, string $_relativePath): string
+function inferDescription(string $content): string
 {
-    $content = readFileOrFail($file);
-
     // Try to extract namespace or class name.
     if (preg_match('/^namespace\s+([^;]+);/m', $content, $nsMatch)) {
         $parts = explode('\\', $nsMatch[1]);
