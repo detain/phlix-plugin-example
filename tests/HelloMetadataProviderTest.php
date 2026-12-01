@@ -107,7 +107,7 @@ final class HelloMetadataProviderTest extends TestCase
         $provider = new HelloMetadataProvider();
 
         // Exact case match should work
-        $this->assertSame(['title' => 'Hello, World'], $provider->lookup('/test/hello.mkv'));
+        $this->assertSame(['title' => 'Hello, World'], $provider->lookup(HelloMetadataProvider::FIXTURE_PATH));
         // Different case should not match
         $this->assertSame([], $provider->lookup('/TEST/HELLO.MKV'));
         $this->assertSame([], $provider->lookup('/Test/Hello.mkv'));
@@ -115,6 +115,7 @@ final class HelloMetadataProviderTest extends TestCase
 
     public function test_fixture_path_constant_has_expected_value(): void
     {
+        // Sanctioned literal: this pin is the one place the raw path belongs — it defines the constant's value.
         $this->assertSame('/test/hello.mkv', HelloMetadataProvider::FIXTURE_PATH);
     }
 
@@ -146,6 +147,7 @@ final class HelloMetadataProviderTest extends TestCase
         $provider->configure(['greeting' => 'Bonjour, Monde']);
 
         $this->assertSame(['title' => 'Bonjour, Monde'], $provider->getDetails('hello'));
+        // Exemption from the FIXTURE_PATH rule: the README snippet prints the raw path, and this test mirrors it verbatim.
         $this->assertSame(['title' => 'Bonjour, Monde'], $provider->lookup('/test/hello.mkv'));
         $this->assertSame([], $provider->lookup('/anything/else'));
     }
