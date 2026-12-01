@@ -1,6 +1,8 @@
 ---
 name: metadata-provider-class
-description: Scaffolds a new Phlix lifecycle/metadata-provider class in src/ mirroring src/HelloMetadataProvider.php: declare(strict_types=1), final class, implements Phlix\Shared\Plugin\LifecycleInterface (onEnable/onDisable/subscribedEvents), constructor injection, and a path-gated lookup() that returns ['title' => ...] for a FIXTURE_PATH constant else []. Use when the user says 'add a provider', 'new plugin class', 'implement lifecycle', 'scaffold a metadata provider', or creates a new .php file under src/. Do NOT use for editing plugin.json/composer.json (manifest work) or for writing PHPUnit tests under tests/.
+description: Scaffolds a new Phlix lifecycle/metadata-provider class in src/ mirroring src/HelloMetadataProvider.php: declare(strict_types=1), final class, implements the shared trio Phlix\Shared\Plugin\LifecycleInterface (onEnable/onDisable/subscribedEvents), Phlix\Shared\Plugin\ConfigurableInterface (configure()), and Phlix\Shared\Metadata\MetadataSourceInterface (sourceName/supportedMediaTypes/search/getDetails/getImages), constructor injection, and a path-gated lookup() that returns ['title' => ...] for a FIXTURE_PATH constant else [] as the didactic fixture arm getDetails() routes through. Use when the user says 'add a provider', 'new plugin class', 'implement lifecycle', 'scaffold a metadata provider', or creates a new .php file under src/. Do NOT use for editing plugin.json/composer.json (manifest work) or for writing PHPUnit tests under tests/.
+paths:
+  - src/**/*.php
 ---
 
 # Metadata Provider Class
@@ -23,12 +25,12 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
 
 1. **Pick the class name and file path.** Class is PascalCase ending in `MetadataProvider` (e.g. `TmdbMetadataProvider`). File is `src/<ClassName>.php`. Verify no file already exists at that path before proceeding: `ls src/<ClassName>.php` must return "No such file".
 
-2. **Write the file header.** Exactly these first lines — the `@copyright`/`@license` docblock sits between `<?php` and `declare(strict_types=1);`, matching `src/HelloMetadataProvider.php` and the block `scripts/add-headers.php` inserts:
+2. **Write the file header.** Exactly these first lines — the `@copyright`/`@license` docblock sits between `<?php` and `declare(strict_types=1);`, matching `src/HelloMetadataProvider.php` and the block `scripts/add-headers.php` inserts. Replace the summary line with a one-liner describing YOUR new provider (per the **fork-as-starter** skill's header) — the reference plugin's own description must never ship inside a scaffolded class:
    ```php
    <?php
 
    /**
-    * Reference metadata-provider plugin for Phlix.
+    * <One-line summary of the new provider>.
     *
     * @copyright 2026 Joe Huss <detain@interserver.net>
     * @license   MIT
@@ -38,21 +40,27 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
 
    namespace Phlix\PluginExample;
 
+   use Phlix\Shared\Metadata\MetadataSourceInterface;
+   use Phlix\Shared\Plugin\ConfigurableInterface;
    use Phlix\Shared\Plugin\LifecycleInterface;
    use Psr\Container\ContainerInterface;
    ```
-   Verify the namespace line reads `Phlix\PluginExample` (no trailing segment) before proceeding to Step 3.
+   Verify the namespace line reads `Phlix\PluginExample` (no trailing segment) and that all four `use` imports — the shared trio plus `ContainerInterface` — are present before proceeding to Step 3.
 
-3. **Declare the final class implementing the contract.** Uses the imports from Step 2:
+3. **Declare the final class implementing the shared trio.** Uses the imports from Step 2:
    ```php
-   final class <ClassName> implements LifecycleInterface
+   final class <ClassName> implements LifecycleInterface, MetadataSourceInterface, ConfigurableInterface
    {
    ```
-   Verify the keyword is `final` and the implemented interface is the imported short name `LifecycleInterface` (resolving to `Phlix\Shared\Plugin\LifecycleInterface`).
+   Verify the keyword is `final` and the class implements all three imported short names: `LifecycleInterface` (resolving to `Phlix\Shared\Plugin\LifecycleInterface`), `MetadataSourceInterface` (resolving to `Phlix\Shared\Metadata\MetadataSourceInterface`), and `ConfigurableInterface` (resolving to `Phlix\Shared\Plugin\ConfigurableInterface`). This is the shape the host's `PluginLoader` actually consults — a class that lists only `LifecycleInterface` enables cleanly and does nothing forever (see the Critical block above).
 
-4. **Add constants and properties** in this order — public fixture constant, private default, configurable value, nullable container:
+4. **Add constants and properties** in this order — public fixture path, fixture id, source slug, private default, configurable value, nullable container:
    ```php
        public const FIXTURE_PATH = '/test/<name>.mkv';
+
+       public const FIXTURE_ID = '<name>';
+
+       public const SOURCE_NAME = '<provider-slug>';
 
        private const DEFAULT_GREETING = 'Hello, World';
 
@@ -60,7 +68,7 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
 
        private ?ContainerInterface $container = null;
    ```
-   Replace `$greeting`/`DEFAULT_GREETING` with the field your provider actually returns. Keep the `?ContainerInterface $container = null;` line — it is the documented extension point.
+   Replace `$greeting`/`DEFAULT_GREETING` with the field your provider actually returns. `SOURCE_NAME` is the stable slug the host keys your source on in `metadata.provider_priority` lists — persisted ordering data, so pick it once and never rename it after release. Keep the `?ContainerInterface $container = null;` line — it is the documented extension point.
 
 5. **Add the constructor with injection** (override defaults for tests, fall back to the manifest default in production):
    ```php
@@ -71,8 +79,20 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
    ```
    This uses the `DEFAULT_GREETING` constant from Step 4.
 
-6. **Implement the three lifecycle hooks exactly.** `onEnable()` only stashes the container; `onDisable()` releases it (symmetric); `subscribedEvents()` returns `[]` for direct-invocation providers:
+6. **Implement the settings seam and the three lifecycle hooks exactly.** `configure()` absorbs persisted settings; `onEnable()` only stashes the container; `onDisable()` releases it (symmetric); `subscribedEvents()` returns `[]` for direct-invocation providers:
    ```php
+       /**
+        * @param array<string, mixed> $settings Raw persisted settings map.
+        */
+       public function configure(array $settings): void
+       {
+           $greeting = $settings['greeting'] ?? null;
+
+           if (is_string($greeting) && $greeting !== '') {
+               $this->greeting = $greeting;
+           }
+       }
+
        public function onEnable(ContainerInterface $container): void
        {
            $this->container = $container;
@@ -91,11 +111,67 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
            return [];
        }
    ```
-   Verify all three signatures match `Phlix\Shared\Plugin\LifecycleInterface` from `detain/phlix-shared` (return types `void`, `void`, `array`). Only add real subscriptions if the provider listens for PSR-14 events; metadata providers normally return `[]`.
+   Verify `configure(array $settings): void` matches `Phlix\Shared\Plugin\ConfigurableInterface` and the other three signatures match `Phlix\Shared\Plugin\LifecycleInterface` from `detain/phlix-shared` (return types `void`, `void`, `array`). Absorb what is usable, keep the last good value otherwise, and never abort enabling over operator-config noise. Only add real subscriptions if the provider listens for PSR-14 events; metadata providers normally return `[]`.
 
-7. **Implement the path-gated `lookup()`.** Early-return `[]` for any path that is not the fixture, then return the typed payload:
+7. **Implement the `MetadataSourceInterface` methods over the path-gated `lookup()`.** The five contract methods are the entry points the host actually drives; `lookup()` stays as the didactic arm — early-return `[]` for any path that is not the fixture, then return the typed payload, with `getDetails()` routing the fixture id through it so the payload shape lives in exactly one place:
    ```php
        /**
+        * @return non-empty-string Canonical source name.
+        */
+       public function sourceName(): string
+       {
+           return self::SOURCE_NAME;
+       }
+
+       /**
+        * @return list<non-empty-string> Media-type slugs.
+        */
+       public function supportedMediaTypes(): array
+       {
+           return ['movie'];
+       }
+
+       /**
+        * @param array<string, mixed> $options Optional hints (year/language).
+        *
+        * @return list<array{id: non-empty-string, title: string}>
+        */
+       public function search(string $query, array $options = []): array
+       {
+           if ($query !== self::FIXTURE_ID) {
+               return [];
+           }
+
+           return [
+               ['id' => self::FIXTURE_ID, 'title' => $this->greeting],
+           ];
+       }
+
+       /**
+        * @param array<string, mixed> $options Optional hints (language).
+        *
+        * @return array<string, mixed> Detailed metadata, or [] when unknown.
+        */
+       public function getDetails(string $externalId, array $options = []): array
+       {
+           if ($externalId !== self::FIXTURE_ID) {
+               return [];
+           }
+
+           return $this->lookup(self::FIXTURE_PATH);
+       }
+
+       /**
+        * @return array<string, list<array{url: non-empty-string, width?: int, height?: int}>>
+        */
+       public function getImages(string $externalId): array
+       {
+           return [];
+       }
+
+       /**
+        * Didactic fixture helper — the host never calls it directly.
+        *
         * @return array{title: string}|array{}
         */
        public function lookup(string $filePath): array
@@ -110,7 +186,7 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
        }
    }
    ```
-   This uses `FIXTURE_PATH` from Step 4 and `$this->greeting` from Step 5. Remember the Critical warning above: the host never calls `lookup()`, so a real provider is **not** "the demo with a filled-in `lookup()` body". It implements `Phlix\Shared\Metadata\MetadataSourceInterface` (`search()`/`getDetails()`/`getImages()` parse the path, hit the upstream API, and return the merged array) and, for configured keys, `Phlix\Shared\Plugin\ConfigurableInterface::configure()`. When you add that wiring, follow the README's **Settings & secrets** and **Outbound calls** rules: keys arrive only through `configure()` (never literals, never manifest defaults), calls are https with an explicit timeout and TLS verification on, and no raw key ever reaches a log line or a returned string.
+   These use `FIXTURE_PATH`/`FIXTURE_ID`/`SOURCE_NAME` from Step 4 and `$this->greeting` from Step 5; `supportedMediaTypes()` and `getImages()` carry the reference plugin's fixture-legal minimal answers (a source with no artwork returns `[]` — the contract-legal way to report "no images"), so the class is complete and autoloads exactly as written. Cross-check the five signatures against `Phlix\Shared\Metadata\MetadataSourceInterface` in `vendor/detain/phlix-shared/src/Metadata/MetadataSourceInterface.php` (`sourceName()`, `supportedMediaTypes()`, `search(string $query, array $options = [])`, `getDetails(string $externalId, array $options = [])`, `getImages(string $externalId)`). Remember the Critical warning above: the host never calls `lookup()`, so a real provider is **not** "the demo with a filled-in `lookup()` body" — it replaces the `search()`/`getDetails()`/`getImages()` bodies with real upstream work (parse the query, hit the API, return the merged array) while `lookup()` remains the helper `getDetails()` routes through. When you add that wiring, follow the README's **Settings & secrets** and **Outbound calls** rules: keys arrive only through `configure()` (Step 6 — never literals, never manifest defaults), calls are https with an explicit timeout and TLS verification on, and no raw key ever reaches a log line or a returned string.
 
 8. **Regenerate the autoloader and verify the class loads.** The class will not autoload until Composer's classmap knows about it:
    ```bash
