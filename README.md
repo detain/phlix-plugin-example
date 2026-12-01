@@ -81,20 +81,33 @@ Install into a running Phlix server:
    (`*.zip`, `*.tar.gz`, `*.tgz`), or a **stub** `plugin.json` whose
    `source` field points at such an archive.
 
-   ⚠ **A GitHub URL paste does not complete on a current server —
-   verified 2026-10-29 against `detain/phlix-plugin-example` at every
-   shape.** Every `https://github.com/OWNER/REPO/archive/…` URL
-   answers `302`, and the installer refuses any redirect before
-   extraction (R20-02 SSRF gate): the paste fails with
+   ⚠ **A GitHub URL paste completes only on a server build that
+   carries the vetted-archive-hop cure — on `phlix-server` master
+   since 2026-11-05 (`45922861`).** Every
+   `https://github.com/OWNER/REPO/archive/…` URL answers `302`, and
+   the R20-02 SSRF gate still refuses redirects before extraction —
+   with exactly one vetted exception, checked as a pure header
+   predicate (`vettedGitHubArtifactRedirect`) ahead of the refusal: a
+   single 3xx whose lone `Location` names
+   `https://codeload.github.com/{same owner}/{same repo}/` in the
+   `tar.gz`/`zip` shape with a non-empty ref (no port, userinfo, query
+   or fragment) is re-requested as one terminal leg under every other
+   unchanged gate. A second redirect, a mismatched owner/repo, or any
+   foreign redirect target is still refused byte-identically:
    `HTTP redirects are not allowed (received HTTP/1.1 302 Found)`.
-   The recipe this README used to print — paste the
+   No release tag carries the cure yet (newest at this writing,
+   `v1.2.3`, predates it), so on a released host a GitHub paste still
+   fails; derive the boundary the way **Fork as a starter** step 2
+   teaches — `git describe --contains 45922861` in a `phlix-server`
+   checkout names the first tag shipping the hop (until the next cut
+   it errors, and that error is itself the answer: no released build
+   has it). The recipe this README used to print — paste the
    `raw.githubusercontent.com/.../main/plugin.json` URL — fails twice
-   over: the branch is `master` (that URL 404s), and even corrected,
-   this manifest has no `source` field, so the stub arm throws
+   over regardless of any cure: the branch is `master` (that URL
+   404s), and even corrected, this manifest has no `source` field, so
+   the stub arm throws
    `Stub plugin.json must contain a "source" field pointing at a
-   tarball or zip.` A pinned, digest-verified remote fetch is
-   catalog-driven; the server-side hop that would let a GitHub paste
-   reach `codeload` directly is not shipped yet. What works today:
+   tarball or zip.` What works today:
 
    - **Local archive (the procedure verified in this fix's walk):**
      from one directory above your checkout, package it (a single
@@ -125,10 +138,15 @@ Install into a running Phlix server:
      [`detain/phlix-plugins`](https://github.com/detain/phlix-plugins)
      catalog), or the operator sets `PHLIX_PLUGINS_ALLOW_UNVERIFIED=1`
      as an escape hatch (logs a warning). A catalog *install* click
-     still resolves to a `github.com/.../archive/...` fetch, so the
-     curated path hits the same redirect wall until a server-side hop
-     ships. HTTPS-only applies unless `PHLIX_PLUGINS_ALLOW_HTTP=1`
-     (the admin endpoint stays HTTPS/`file://`-only regardless).
+     resolves to a `github.com/.../archive/...` fetch, so the curated
+     path rides the same vetted hop on a host that carries it — the
+     cure was cut for exactly that dev-channel install, and following
+     GitHub's canonical `Location` (rather than raw `codeload`
+     aliases) keeps the bytes equal to the catalog's `artifactSha256`
+     pins. On a host build without the hop the curated click still
+     dies at the 302 refusal above. HTTPS-only applies unless
+     `PHLIX_PLUGINS_ALLOW_HTTP=1` (the admin endpoint stays
+     HTTPS/`file://`-only regardless).
 
 4. The server downloads (or copies) the archive, validates the
    manifest with `Phlix\Plugins\Manifest\ManifestSchema` against the
@@ -316,8 +334,11 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
      shipped it stamps this repo's author onto every file.
 6. Publish so the install flow can fetch you: a direct-200 archive
    URL (or a stub `plugin.json` carrying a `source` field that names
-   one), plus a catalog pin for remote sources — see **Install** above
-   for why a plain GitHub URL paste stops at the redirect gate today.
+   one), plus a catalog pin for remote sources — the loader's
+   default-deny applies to every remote fetch regardless. On a server
+   build that carries the vetted hop (**Install** above), a plain
+   GitHub archive URL paste also installs, which covers dev-channel
+   testing against your own repo.
 
 The plugin developer guide has the full walkthrough, including the
 lifecycle diagram and the manifest event alias table:
