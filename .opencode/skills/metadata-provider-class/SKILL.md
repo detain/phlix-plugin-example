@@ -1,6 +1,6 @@
 ---
 name: metadata-provider-class
-description: Scaffolds a new Phlix lifecycle/metadata-provider class in src/ mirroring src/HelloMetadataProvider.php: declare(strict_types=1), final class, implements the shared trio Phlix\Shared\Plugin\LifecycleInterface (onEnable/onDisable/subscribedEvents), Phlix\Shared\Plugin\ConfigurableInterface (configure()), and Phlix\Shared\Metadata\MetadataSourceInterface (sourceName/supportedMediaTypes/search/getDetails/getImages), constructor injection, and a path-gated lookup() that returns ['title' => ...] for a FIXTURE_PATH constant else [] as the didactic fixture arm getDetails() routes through. Use when the user says 'add a provider', 'new plugin class', 'implement lifecycle', 'scaffold a metadata provider', or creates a new .php file under src/. Do NOT use for editing plugin.json/composer.json (manifest work) or for writing PHPUnit tests under tests/.
+description: Scaffolds a new Phlix lifecycle/metadata-provider class in src/ mirroring src/HelloMetadataProvider.php: declare(strict_types=1), final class, implements the shared trio Phlix\Shared\Plugin\LifecycleInterface (onEnable/onDisable/subscribedEvents), Phlix\Shared\Plugin\ConfigurableInterface (configure()), and Phlix\Shared\Metadata\MetadataSourceInterface (sourceName/supportedMediaTypes/search/getDetails/getImages), a default-scalar constructor parameter (not dependency injection — persisted settings arrive through configure() and the host container through onEnable()), and a path-gated lookup() that returns ['title' => ...] for a FIXTURE_PATH constant else [] as the didactic fixture arm getDetails() routes through. Use when the user says 'add a provider', 'new plugin class', 'implement lifecycle', 'scaffold a metadata provider', or creates a new .php file under src/. Do NOT use for editing plugin.json/composer.json (manifest work) or for writing PHPUnit tests under tests/.
 paths:
   - src/**/*.php
 ---
@@ -70,14 +70,14 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
    ```
    Replace `$greeting`/`DEFAULT_GREETING` with the field your provider actually returns. `SOURCE_NAME` is the stable slug the host keys your source on in `metadata.provider_priority` lists — persisted ordering data, so pick it once and never rename it after release. Keep the `?ContainerInterface $container = null;` line — it is the documented extension point.
 
-5. **Add the constructor with injection** (override defaults for tests, fall back to the manifest default in production):
+5. **Add the constructor taking the greeting default as a plain scalar parameter** — a test-override convenience, not dependency injection (the reference proves it at `src/HelloMetadataProvider.php:126`: `__construct(string $greeting = self::DEFAULT_GREETING)`):
    ```php
        public function __construct(string $greeting = self::DEFAULT_GREETING)
        {
            $this->greeting = $greeting;
        }
    ```
-   This uses the `DEFAULT_GREETING` constant from Step 4.
+   This uses the `DEFAULT_GREETING` constant from Step 4. The host never injects through the constructor: it builds the instance with the manifest default, then delivers the real seams — persisted settings arrive only through `configure(array $settings)` (Step 6, called by `PluginLoader` after construction, the reference's own settings seam at `src/HelloMetadataProvider.php:148+`), and the host container arrives only through `onEnable(ContainerInterface $container)` (Step 6, the container-pull seam the reference leaves as a documented no-op at `:170`). Keep the parameter solely so tests can construct with an override without staging a settings map.
 
 6. **Implement the settings seam and the three lifecycle hooks exactly.** `configure()` absorbs persisted settings; `onEnable()` only stashes the container; `onDisable()` releases it (symmetric); `subscribedEvents()` returns `[]` for direct-invocation providers:
    ```php
@@ -205,7 +205,7 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
 2. Wrote the header (`<?php`, then the `@copyright`/`@license` docblock, then `declare(strict_types=1);`), `namespace Phlix\PluginExample;`, and the `use` imports — `Phlix\Shared\Plugin\LifecycleInterface`, `Phlix\Shared\Metadata\MetadataSourceInterface`, `Phlix\Shared\Plugin\ConfigurableInterface`, and `Psr\Container\ContainerInterface`.
 3. Declared `final class TmdbMetadataProvider implements LifecycleInterface, MetadataSourceInterface, ConfigurableInterface` — the interfaces the host actually consults, not only the lifecycle demo.
 4. Added a private default and a configured-title field, a private API-key field, and `private ?ContainerInterface $container = null;` (the retained-container extension point).
-5–7. Added constructor injection; the three lifecycle hooks (`onEnable()` stashes the container, `onDisable()` releases it, `subscribedEvents()` → `[]`); `configure(array $settings)` reading the API key from the secret seam; and the `MetadataSourceInterface` methods (`sourceName()`, `supportedMediaTypes()`, `search()`, `getDetails()`, `getImages()`) doing the real TMDB work over https with an explicit timeout.
+5–7. Added the default-scalar constructor parameter (`$greeting` with a constant default — a test-override convenience, not dependency injection); the three lifecycle hooks (`onEnable()` stashes the container, `onDisable()` releases it, `subscribedEvents()` → `[]`); `configure(array $settings)` reading the API key from the secret seam; and the `MetadataSourceInterface` methods (`sourceName()`, `supportedMediaTypes()`, `search()`, `getDetails()`, `getImages()`) doing the real TMDB work over https with an explicit timeout.
 8. Ran `composer dump-autoload` then `vendor/bin/phpunit`.
 
 **Result:** `src/TmdbMetadataProvider.php` compiles, `class_exists()` returns `true`, and `vendor/bin/phpunit` stays green — and because the class satisfies `MetadataSourceInterface`, `PluginLoader::enable()` actually registers it into the metadata `SourceRegistry`. A clone that kept only the demo's `lookup()` would compile and enable but never run.
