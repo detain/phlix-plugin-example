@@ -19,18 +19,18 @@ php scripts/security-audit-check.php   # security gate: audits the whole lock (r
 ## Architecture
 
 - **Entry**: `src/HelloMetadataProvider.php` — implements the shared trio `ConfigurableInterface` + `LifecycleInterface` + `MetadataSourceInterface`; `configure()` applies the persisted `greeting`, and the metadata triad answers the `hello` fixture (`search('hello')` → `getDetails('hello')` → `['title' => $greeting]`, routed through the didactic `lookup()` the host never calls).
-- **Manifest**: `plugin.json` — `entry`, `settings.greeting` (default `"Hello, World"`, with `label`/`description` for the settings UI), `events: []`, `version` `0.1.2`.
+- **Manifest**: `plugin.json` — `entry`, `settings.greeting` (default `"Hello, World"`, with `label`/`description` for the settings UI), `events: []`, `phlix_min_server_version`, `version` `0.1.2`.
 - **Package**: `composer.json` — PSR-4 `Phlix\PluginExample\` → `src/`, tests → `tests/`.
-- **Tests**: `tests/HelloMetadataProviderTest.php` (41 tests: the `configure()` absorb rule — string applied, missing/empty-string/non-string kept — the `search()` → `getDetails()` pair, a line-for-line pin of the README in-process demo, `lookup()`, `subscribedEvents()`, and the `onEnable()`/`onDisable()` no-ops), `tests/ManifestContractTest.php` (3 pins proving `plugin.json` is load-bearing: the `entry` class autoloads and is named, it implements the shipped contract trio, and the `greeting` default mirrors the class constant), `tests/SecurityAuditCheckTest.php` (30 guard tests that execute `scripts/security-audit-check.php` and parse `.github/workflows/test.yml`), bootstrap `tests/bootstrap.php`; config `phpunit.xml`.
+- **Tests**: `tests/HelloMetadataProviderTest.php` (41 tests: the `configure()` absorb rule — string applied, missing/empty-string/non-string kept — the `search()` → `getDetails()` pair, a line-for-line pin of the README in-process demo, `lookup()`, `subscribedEvents()`, and the `onEnable()`/`onDisable()` no-ops), `tests/ManifestContractTest.php` (6 pins proving `plugin.json` is load-bearing: the `entry` class autoloads and is named, it implements the shipped contract trio, the `greeting` default mirrors the class constant, `events` matches the entry class's subscriptions, `type` round-trips through the shared manifest type enum, and `name` keeps the `phlix-plugin-` prefix), `tests/SecurityAuditCheckTest.php` (30 guard tests that execute `scripts/security-audit-check.php` and parse `.github/workflows/test.yml`), bootstrap `tests/bootstrap.php`; config `phpunit.xml`.
 - **Scripts**: `scripts/security-audit-check.php` — `composer audit --locked --format=json` over the whole lock, findings labelled `[require]`/`[require-dev]`, blocking on advisories, corpus floored at `MIN_AUDITED_PACKAGES` 28 / `MIN_AUDITED_DEV_PACKAGES` 24; `scripts/add-headers.php` — idempotent `@copyright`/`@license` header insertion.
-- **Lint config**: `phpstan.neon` (level 9 over `src` and `scripts`), `phpcs.xml` (PSR-12 via `<rule ref="PSR12"/>` — PHPCS 4.x uses `ref`, not `name — plus `Squiz.Commenting.DocCommentAlignment`, with `PSR1.Files.SideEffects` excluded for the `scripts/` entry points).
+- **Lint config**: `phpstan.neon` (level 9 over `src` and `scripts`), `phpcs.xml` (PSR-12 via `<rule ref="PSR12"/>` — PHPCS 4.x uses `ref`, not `name` — plus `Squiz.Commenting.DocCommentAlignment`, with `PSR1.Files.SideEffects` excluded for the `scripts/` entry points).
 - **CI**: `.github/workflows/test.yml` runs install + phpunit + PHPStan + PHPCS on push to `master`/`main` and on PRs, and uploads the phpunit cobertura coverage report to Codacy from the `8.3` matrix leg only; a final `composer-audit` job runs `php scripts/security-audit-check.php`.
 
 ## Conventions
 
-- `declare(strict_types=1);` everywhere, below a `@copyright`/`@license` docblock; `final` classes; constructor injection (`__construct(string $greeting)`).
+- `declare(strict_types=1);` everywhere, below a `@copyright`/`@license` docblock; `final` classes; a default-scalar constructor parameter (`__construct(string $greeting)`), not dependency injection.
 - Namespace `Phlix\PluginExample\`; lifecycle `onEnable(ContainerInterface)` / `onDisable()` / `subscribedEvents(): array` — keep `onEnable()` cheap. Persisted settings arrive only through `configure(array $settings)` (`ConfigurableInterface`).
-- Use `HelloMetadataProvider::FIXTURE_PATH` in tests; assert with `assertSame()`; mock the container with `createMock(ContainerInterface::class)` for `onEnable()`.
+- Use `HelloMetadataProvider::FIXTURE_PATH` in tests; assert with `assertSame()`; stub the container with `createStub(ContainerInterface::class)` for `onEnable()` — a stub, not a mock: the lifecycle hooks set no expectations on the container.
 - Plugin `name` must start with `phlix-plugin-`.
 - Never add `--no-dev`, `continue-on-error`, or an `if:` condition to the `composer-audit` job, and keep it last in `.github/workflows/test.yml` — `tests/SecurityAuditCheckTest.php` fails on each.
 
@@ -49,20 +49,20 @@ php scripts/security-audit-check.php   # security gate: audits the whole lock (r
 
 First, check if the pre-commit hook is already installed:
 ```bash
-grep -q "caliber" .git/hooks/pre-commit 2>/dev/null && echo "hook-active" || echo "no-hook"
+test -f .git/hooks/pre-commit && grep -q "caliber" .git/hooks/pre-commit && echo "hook-active" || echo "no-hook"
 ```
 
 - If **hook-active**: the hook handles sync automatically — just commit normally. Tell the user: "Caliber will sync your agent configs automatically via the pre-commit hook."
 - If **no-hook**: run Caliber manually before committing:
   1. Tell the user: "Caliber: Syncing agent configs with your latest changes..."
-  2. Run: `caliber refresh && git add CLAUDE.md .claude/ AGENTS.md .agents/ 2>/dev/null`
+  2. Run: `caliber refresh && git add CLAUDE.md .claude/ .opencode/ AGENTS.md`
   3. After it completes, briefly tell the user what Caliber updated. Then proceed with the commit.
 
 **Valid `caliber refresh` options:** `--quiet` (suppress output) and `--dry-run` (preview without writing). Do not pass any other flags — options like `--auto-approve`, `--debug`, or `--force` do not exist and will cause errors.
 
 **`caliber config`** takes no flags — it runs an interactive provider setup. Do not pass `--provider`, `--api-key`, or `--endpoint`.
 
-If `caliber` is not found, read `.agents/skills/setup-caliber/SKILL.md` and follow its instructions to install Caliber.
+If `caliber` is not found, read `.claude/skills/setup-caliber/SKILL.md` and follow its instructions to install Caliber.
 <!-- /caliber:managed:pre-commit -->
 
 <!-- caliber:managed:learnings -->
@@ -86,5 +86,5 @@ Pin your choice (`/model` in Claude Code, or `CALIBER_MODEL` when using Caliber 
 
 This project uses [Caliber](https://github.com/caliber-ai-org/ai-setup) to keep AI agent configs in sync across Claude Code, Cursor, Copilot, and Codex.
 Configs update automatically before each commit via `caliber refresh`.
-If the pre-commit hook is not set up, read `.agents/skills/setup-caliber/SKILL.md` and follow the setup instructions.
+If the pre-commit hook is not set up, read `.claude/skills/setup-caliber/SKILL.md` and follow the setup instructions.
 <!-- /caliber:managed:sync -->
