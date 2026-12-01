@@ -3,12 +3,16 @@
 /**
  * Idempotent copyright-header insertion script for phlix-plugin-example.
  *
- * Finds all PHP files under src/ and tests/ (excluding vendor/, .git/, generated files)
- * that do not yet carry the @copyright 2026 Joe Huss <detain@interserver.net> line,
- * and inserts a file-level docblock in the required format.
+ * Finds all PHP files under src/, tests/ and scripts/ — excluding vendor/,
+ * .git/, generated/, node_modules/ and .phpunit.cache/ — that do not yet
+ * carry the @copyright 2026 Joe Huss <detain@interserver.net> line, and
+ * inserts a file-level docblock in the required format.
  *
  * Run: php scripts/add-headers.php
  * Run again to verify idempotency (second run = no diff).
+ *
+ * @copyright 2026 Joe Huss <detain@interserver.net>
+ * @license   MIT
  */
 
 declare(strict_types=1);
@@ -25,11 +29,15 @@ $headerTemplate = <<<'PHPBLOCK'
  */
 PHPBLOCK;
 
-// One-line descriptions per file (best-effort; empty string is acceptable per spec).
+// One-line descriptions per file (best-effort; an empty description is acceptable
+// per the repo's own header convention — see AGENTS.md "Conventions": every file
+// carries a @copyright/@license docblock, the description line is advisory).
 $descriptions = [
     'src/HelloMetadataProvider.php'          => 'Reference metadata-provider plugin for Phlix',
     'tests/HelloMetadataProviderTest.php'    => 'Smoke tests for HelloMetadataProvider',
     'tests/bootstrap.php'                     => 'Test bootstrap for the plugin PHPUnit suite',
+    'tests/ManifestContractTest.php'         => 'Manifest-to-contract pins for the reference plugin',
+    'tests/SecurityAuditCheckTest.php'       => 'Security Audit Check Test',
 ];
 
 $changed = 0;
@@ -67,13 +75,20 @@ foreach (getPHPFiles($repoRoot) as $file) {
 echo "\nDone. {$changed} file(s) updated, {$skipped} already had copyright.\n";
 
 /**
- * Recursively collect all .php files under src/ and tests/, excluding vendor/, .git/, generated.
+ * Recursively collect all .php files under src/, tests/ and scripts/, excluding
+ * vendor/, .git/, generated/, node_modules/ and .phpunit.cache/.
  *
  * @return list<string> Absolute file paths.
  */
 function getPHPFiles(string $repoRoot): array
 {
-    $dirs = ['src', 'tests'];
+    // Scope decision (S-example-21): scripts/ is covered, not exempt — the tool
+    // must wear the same header convention it enforces, and AGENTS.md already
+    // treats scripts/ as a first-class gate path (phpstan + phpcs). Scripts
+    // added by later steps (e.g. the upcoming S-24 files) are stamped too;
+    // every current script already carries the line, so the next run is a
+    // no-diff SKIP across the wider scope.
+    $dirs = ['src', 'tests', 'scripts'];
     $excludes = ['vendor', '.git', 'generated', 'node_modules', '.phpunit.cache'];
 
     $files = [];
@@ -103,10 +118,10 @@ function collect(string $dir, array &$files, array $excludes): void
 
     // RecursiveCallbackFilterIterator is the only SPL idiom that actually
     // prunes traversal: returning false for a directory stops the iterator
-    // descending into it. (The previous code called setFlags(CATCH_GET_CHILD)
-    // on a directory match — that flag only swallows child-iteration
-    // exceptions, it does not prune, and `continue` on the directory node
-    // does not stop SELF_FIRST recursion either. Fake guard, removed.)
+    // descending into it. Alternatives do not prune — setFlags(CATCH_GET_CHILD)
+    // only swallows child-iteration exceptions, and `continue` on the
+    // directory node does not stop SELF_FIRST recursion — so the filter is
+    // load-bearing here.
     $pruned = new RecursiveCallbackFilterIterator(
         $directory,
         static function (\SplFileInfo $node) use ($excludes): bool {
