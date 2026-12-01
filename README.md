@@ -243,9 +243,28 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
 1. **Fork** or `git clone` this repo, then rename the new directory.
 2. Edit **`plugin.json`** — pick a new `name` (must start with
    `phlix-plugin-`), set `version`, change `entry` to your FQCN, and
-   keep `phlix_min_server_version` at what your code actually
-   requires. The `events` aliases you may declare there are
-   **validation metadata**: the host fail-fast checks each against
+   set `phlix_min_server_version` to an honest floor: the oldest Phlix
+   server release that carries every feature your code relies on.
+   Derive it from the server's history instead of guessing — in a
+   checkout of
+   [`phlix-server`](https://github.com/detain/phlix-server), run
+   `git describe --contains <feature-sha>` for the commit that
+   introduced each seam you use, and keep the oldest tag any of them
+   returns. This template's own two load-bearing seams — typed
+   metadata-source registration through `SourceRegistry` (`63c5666a`)
+   and settings delivery on enable via `ConfigurableInterface::configure()`
+   (`de6ce093`) — both land inside `v1.2.0`, which is why this repo
+   declares `1.2.0` (the same floor its sibling reference plugins
+   `phlix-plugin-anilist` and `phlix-plugin-trakt` pin). Do not
+   conflate that with the shared-pin era: the `detain/phlix-shared`
+   constraint in `composer.json` (here `^0.54.0`) covers the
+   *build-time* contracts — `MetadataSourceInterface` exists in shared
+   since v0.15.0 and `ConfigurableInterface` since v0.18.0, both well
+   inside `^0.54.0` — while `phlix_min_server_version` speaks about
+   the *running* server: a plugin compiled against a recent shared may
+   only claim an older floor if the server-side seams it calls were
+   actually shipped there. The `events` aliases you may declare there
+   are **validation metadata**: the host fail-fast checks each against
    `Phlix\Shared\Plugin\EventNameMap`'s real families
    (`phlix.playback.*`, `phlix.library.*`, `phlix.user.*` — there is
    no `phlix.auth.*` family); what actually subscribes your listeners

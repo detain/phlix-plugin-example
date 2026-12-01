@@ -1,7 +1,7 @@
 {
     "name": "phlix-plugin-example",
     "version": "0.1.2",
-    "phlix_min_server_version": "0.10.0",
+    "phlix_min_server_version": "1.2.0",
     "type": "metadata-provider",
     "entry": "Phlix\\PluginExample\\HelloMetadataProvider",
     "events": [],

@@ -23,7 +23,7 @@ The manifest is the single source of truth the host's `Phlix\Plugins\PluginLoade
 {
     "name": "phlix-plugin-example",
     "version": "0.1.0",
-    "phlix_min_server_version": "0.10.0",
+    "phlix_min_server_version": "1.2.0",
     "type": "metadata-provider",
     "entry": "Phlix\\PluginExample\\HelloMetadataProvider",
     "events": [],
@@ -85,7 +85,7 @@ A `settings` entry is an object keyed by setting name, each with `type` (the sch
 - **`vendor/bin/phpunit` fails with `Class "Phlix\PluginExample\Foo" not found` after editing `entry`:** The FQCN in `entry` has no matching class in `src/`, or backslashes weren't double-escaped. Fix: ensure `"entry"` uses `\\` and the class file exists under `src/` per the PSR-4 prefix `Phlix\PluginExample\` → `src/`. Run `composer dump-autoload` if you just added the file.
 - **`Syntax error` from the `json_decode` check:** Trailing comma or comment in `plugin.json`. JSON forbids both — remove the trailing comma after the last array/object element.
 - **`testManifestGreetingDefaultMirrorsTheClassConstant` fails:** The `settings.greeting.default` in the manifest no longer matches `HelloMetadataProvider::DEFAULT_GREETING`. Set both to the same string.
-- **Loader rejects the plugin with a version/min-server error:** `phlix_min_server_version` is higher than the running Phlix server. Lower it to a version the host actually provides (current example: `0.10.0`), or upgrade the host.
+- **Loader rejects the plugin with a version/min-server error:** `phlix_min_server_version` is higher than the running Phlix server. Lower it to a version the host actually provides — derive it from the oldest server tag that contains every feature your code uses (README **Fork as a starter** step 2; current example: `1.2.0`) — or upgrade the host.
 - **Plugin name rejected at install:** `name` does not start with `phlix-plugin-`. Rename it to the `phlix-plugin-<slug>` form.
 - **Install rejects an `events` entry:** the value is a class-string or an alias outside `EventNameMap` (e.g. `phlix.auth.*`). Use an alias from `EventNameMap::aliases()`.
 - **Contract namespace:** the only lifecycle contract is `Phlix\Shared\Plugin\LifecycleInterface` from `detain/phlix-shared` (a hard Composer dependency); the old `Phlix\Plugins\Contract\LifecycleInterface` name and the `dev-stubs/` fallback were retired and exist nowhere in this tree.

@@ -45,7 +45,7 @@ Uses NsSuffix from Step 1 for `entry`.
 {
     "name": "phlix-plugin-<x>",
     "version": "0.1.0",
-    "phlix_min_server_version": "0.10.0",
+    "phlix_min_server_version": "1.2.0",
     "type": "metadata-provider",
     "entry": "Phlix\\Plugin<NsSuffix>\\<NewClass>",
     "events": [],
@@ -53,7 +53,7 @@ Uses NsSuffix from Step 1 for `entry`.
     "signature": null
 }
 ```
-Keep `events: []` unless the plugin subscribes to PSR-14 events. Pick `<NewClass>` (e.g. `TmdbMetadataProvider`) — you create this file in Step 3. Verify: `name` starts with `phlix-plugin-` and `entry` matches `Phlix\Plugin<NsSuffix>\<NewClass>`.
+Keep `events: []` unless the plugin subscribes to PSR-14 events. Pick `<NewClass>` (e.g. `TmdbMetadataProvider`) — you create this file in Step 3. The shipped `phlix_min_server_version` `1.2.0` is this template's honest floor (its registration and `configure()` seams both first land in server v1.2.0) — for your fork, re-derive it rather than copying it: run `git describe --contains <feature-sha>` against `phlix-server` for every server feature you depend on and keep the oldest tag those return (README **Fork as a starter** step 2). Verify: `name` starts with `phlix-plugin-` and `entry` matches `Phlix\Plugin<NsSuffix>\<NewClass>`.
 
 ### Step 3 — Rewrite the class under `src/`
 Uses the namespace from Step 1 and `<NewClass>` from Step 2. Rename `src/HelloMetadataProvider.php` to the new class file under `src/` (`git mv`), then replace its contents following the existing shape — the same three shared contracts the reference implements, because the host consults a metadata provider only through them:
