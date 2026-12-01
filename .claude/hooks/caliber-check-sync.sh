@@ -11,8 +11,14 @@ fi
 if grep -q "caliber" .git/hooks/pre-commit 2>/dev/null; then
   exit 0
 fi
-FLAG="/tmp/caliber-nudge-$(echo "$PWD" | (shasum 2>/dev/null || sha1sum 2>/dev/null || md5sum 2>/dev/null || cksum) | cut -c1-8)"
-find /tmp -maxdepth 1 -name "caliber-nudge-*" -mmin +120 -delete 2>/dev/null
+# The nudge flag lives in a repo-scoped directory under the shared /tmp namespace, so a
+# session only ever reads, writes, or sweeps its own repo's flag — never a foreign repo's.
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+HASH="$(echo "$ROOT" | (shasum 2>/dev/null || sha1sum 2>/dev/null || md5sum 2>/dev/null || cksum) | cut -c1-8)"
+DIR="/tmp/caliber-nudge/$(basename "$ROOT")-$HASH"
+mkdir -p "$DIR" 2>/dev/null || exit 0
+FLAG="$DIR/nudge"
+find "$DIR" -maxdepth 1 -name "nudge" -mmin +120 -delete 2>/dev/null
 if [ -f "$FLAG" ]; then
   exit 0
 fi
