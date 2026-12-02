@@ -73,6 +73,23 @@ The live metadata plugins (e.g.
 [developer guide](https://github.com/detain/phlix-docs/blob/master/docs/plugins/developer-guide.md)
 tours the contracts.
 
+> **Dated caveat (2026-12-01) on that guide**
+> (`phlix-docs/docs/plugins/developer-guide.md`): its tour of this
+> template predates the current code in four places. (1) Its
+> file-by-file tour and §10 still teach the `dev-stubs/` fallback
+> pattern; those stubs were retired from this repo once
+> `detain/phlix-shared` became a hard Composer dependency (see
+> **AGENTS.md**, "Known drift"). (2) Its `composer.json` tour and
+> pin advice say PHP `>=8.1`; this template requires `>=8.3`
+> (**Requirements** below). (3) Its install example pastes a
+> `.../phlix-plugin-example/main/plugin.json` raw URL — `main/`
+> 404s; this repo's only branch is `master`, so use the `master/`
+> form. (4) Its entry-class tour frames `lookup()` as the contract
+> method, a framing that predates the triad: the live path is the
+> trio above and `lookup()` is didactic. Where the guide and this
+> README disagree, trust this README and the code; the correction
+> lives with the guide's own repo (`detain/phlix-docs`).
+
 ## Install
 
 The plugin is unsigned by design (`signature: null`) — the host logs a
@@ -475,6 +492,9 @@ lifecycle diagram and the manifest event alias table:
 - [`docs/plugins/manifest.md`](https://github.com/detain/phlix-docs/blob/master/docs/plugins/manifest.md)
 - [`docs/plugins/install-from-url.md`](https://github.com/detain/phlix-docs/blob/master/docs/plugins/install-from-url.md)
 - [`docs/plugins/trusted-plugin-list.md`](https://github.com/detain/phlix-docs/blob/master/docs/plugins/trusted-plugin-list.md)
+
+The dated caveat under **What it does** (2026-12-01) names the four
+places where the developer-guide tour above lags this template.
 
 ## Requirements
 
