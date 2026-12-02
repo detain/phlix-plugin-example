@@ -143,17 +143,57 @@ const MIN_AUDITED_PACKAGES = 28;
 const MIN_AUDITED_DEV_PACKAGES = 24;
 
 /**
+ * Wall-clock ceiling for every child process {@see runProcess()} starts.
+ *
+ * Both children this gate runs talk to the advisory network or to a terminal
+ * that may never answer. The gate's own doctrine is that cannot-measure must
+ * fail, never hang — and an unbounded wait hands that verdict to the CI
+ * runner's job timeout instead of to this script. 300 seconds is two orders
+ * of magnitude above a healthy audit (seconds) and far below the runner's
+ * ceiling, so a wedged composer becomes a loud exit-124 failure, not a
+ * strangled job.
+ */
+const PROCESS_TIMEOUT_SECONDS = 300;
+
+/**
+ * Grace, in seconds, between SIGTERM and SIGKILL when {@see runProcess()}
+ * times out — and the ceiling on waiting for a child that has drained both
+ * output streams but still refuses to exit.
+ */
+const PROCESS_KILL_GRACE_SECONDS = 5;
+
+/**
+ * Fold CR/LF inside a workflow-command line into plain spaces.
+ *
+ * The runner parses `::error::`/`::notice::`/`::warning::` line by line, so a
+ * newline inside emitted text terminates the annotation and turns everything
+ * after it into independent output lines — an injection primitive for any
+ * payload-supplied string, because advisory titles, links, affected-version
+ * ranges and repository names all arrive from the audit JSON, not from this
+ * repo. Folding both characters at the emit sites keeps every annotation
+ * exactly one physical line, whatever the payload carries.
+ *
+ * @param string $text Raw text about to be emitted as part of a workflow command.
+ */
+function singleLine(string $text): string
+{
+    return str_replace(["\r", "\n"], ' ', $text);
+}
+
+/**
  * Emit a GitHub Actions error annotation and stop.
  *
  * Annotations go to STDOUT because that is the stream the runner scans for
- * workflow commands.
+ * workflow commands. Every emitted line is folded through
+ * {@see singleLine()} first: the payload is remote data and a stray CR/LF in
+ * it must not be able to mint a second workflow command.
  */
 function fail(string $headline, string ...$detail): never
 {
-    fwrite(STDOUT, '::error::' . $headline . "\n");
+    fwrite(STDOUT, '::error::' . singleLine($headline) . "\n");
 
     foreach ($detail as $line) {
-        fwrite(STDOUT, '  ' . $line . "\n");
+        fwrite(STDOUT, '  ' . singleLine($line) . "\n");
     }
 
     exit(1);
@@ -164,19 +204,41 @@ function fail(string $headline, string ...$detail): never
  * are VISIBLE rather than swallowed, so they are real workflow commands and not
  * a bare echo.
  *
+ * The whole annotation, headline and every detail line, is folded through
+ * {@see singleLine()}: the text carried here is advisory data parsed from the
+ * audit JSON (titles, links, affected ranges, package names), and a CR/LF in
+ * it must not be able to break out of one workflow command into two.
+ *
  * @param 'notice'|'warning' $level
  */
 function annotate(string $level, string $headline, string ...$detail): void
 {
-    fwrite(STDOUT, '::' . $level . '::' . $headline . "\n");
+    fwrite(STDOUT, '::' . $level . '::' . singleLine($headline) . "\n");
 
     foreach ($detail as $line) {
-        fwrite(STDOUT, '  ' . $line . "\n");
+        fwrite(STDOUT, '  ' . singleLine($line) . "\n");
     }
 }
 
 /**
  * Run a command without a shell and capture both streams separately.
+ *
+ * The two output pipes are drained interleaved by a non-blocking
+ * stream_select() pump rather than by reading stdout to EOF and stderr after
+ * it. A child that fills the stderr pipe buffer (about 64 KiB on Linux) while
+ * the parent blocks inside stream_get_contents($pipes[1]) deadlocks: the child
+ * can never be scheduled to drain stdout, and the parent never returns from
+ * stdout. With one writer and two readers this is latent, but a busy advisory
+ * day on a verbose audit run is exactly the shape that grows past a pipe
+ * buffer — and a gate that can wedge can never deliver its verdict.
+ *
+ * Every wait is also bounded: after PROCESS_TIMEOUT_SECONDS of wall clock the
+ * child gets SIGTERM while draining continues, and PROCESS_KILL_GRACE_SECONDS
+ * after that a SIGKILL. A child that closed both streams but refuses to exit
+ * gets the same grace, then a kill. Both paths report exit 124 (the
+ * conventional timeout status) with the reason appended to stderr, so callers
+ * keep their fail-loud behavior instead of inheriting a silent success — or
+ * an infinite hang.
  *
  * @param list<string> $command
  *
@@ -198,14 +260,124 @@ function runProcess(array $command): array
     }
 
     fclose($pipes[0]);
+    unset($pipes[0]);
 
-    $stdout = (string) stream_get_contents($pipes[1]);
-    $stderr = (string) stream_get_contents($pipes[2]);
+    stream_set_blocking($pipes[1], false);
+    stream_set_blocking($pipes[2], false);
 
-    fclose($pipes[1]);
-    fclose($pipes[2]);
+    $stdoutStream = $pipes[1];
+    $stdout       = '';
+    $stderr       = '';
 
-    return ['stdout' => $stdout, 'stderr' => $stderr, 'exit' => proc_close($process)];
+    $deadline = microtime(true) + PROCESS_TIMEOUT_SECONDS;
+    $timedOut = false;
+    $signalled = false;
+
+    while ($pipes !== []) {
+        $remaining = $deadline - microtime(true);
+
+        if ($remaining <= 0.0) {
+            if ($signalled) {
+                proc_terminate($process, 9);
+                break;
+            }
+
+            proc_terminate($process);
+            $signalled = true;
+            $timedOut  = true;
+            $deadline  = microtime(true) + PROCESS_KILL_GRACE_SECONDS;
+            $remaining = PROCESS_KILL_GRACE_SECONDS;
+        }
+
+        $read   = array_values($pipes);
+        $except = null;
+        $write  = null;
+        $second = (int) floor($remaining);
+        $micro  = (int) min(999999, max(0, ($remaining - $second) * 1000000));
+
+        if (@stream_select($read, $write, $except, $second, $micro) === false) {
+            usleep(1000);
+
+            continue;
+        }
+
+        foreach ($read as $stream) {
+            $chunk = fread($stream, 65536);
+
+            if ($chunk === false || $chunk === '') {
+                if (feof($stream)) {
+                    fclose($stream);
+                    $key = array_search($stream, $pipes, true);
+
+                    if ($key !== false) {
+                        unset($pipes[$key]);
+                    }
+                }
+
+                continue;
+            }
+
+            if ($stream === $stdoutStream) {
+                $stdout .= $chunk;
+            } else {
+                $stderr .= $chunk;
+            }
+        }
+    }
+
+    foreach ($pipes as $stream) {
+        if (is_resource($stream)) {
+            fclose($stream);
+        }
+    }
+
+    $hungExit = false;
+    $status   = proc_get_status($process);
+
+    if (!$timedOut) {
+        $waitUntil = microtime(true) + PROCESS_KILL_GRACE_SECONDS;
+
+        while ($status['running']) {
+            if (microtime(true) >= $waitUntil) {
+                proc_terminate($process, 9);
+                $hungExit = true;
+                break;
+            }
+
+            usleep(20000);
+            $status = proc_get_status($process);
+        }
+
+        if (!$hungExit) {
+            $exit = (int) $status['exitcode'];
+            proc_close($process);
+
+            return ['stdout' => $stdout, 'stderr' => $stderr, 'exit' => $exit];
+        }
+    }
+
+    if ($status['running']) {
+        proc_terminate($process, 9);
+    }
+
+    proc_close($process);
+
+    $reason = $hungExit
+        ? sprintf(
+            'runProcess: child closed its output but was still running %d seconds'
+            . ' later and was killed',
+            PROCESS_KILL_GRACE_SECONDS,
+        )
+        : sprintf(
+            'runProcess: child exceeded the %d second wall-clock limit and was terminated',
+            PROCESS_TIMEOUT_SECONDS,
+        );
+
+    if ($stderr !== '') {
+        $reason = rtrim($stderr, "\r\n") . "\n" . $reason;
+    }
+
+    return ['stdout' => $stdout, 'stderr' => $reason, 'exit' => 124];
 }
 
 /**
