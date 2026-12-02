@@ -487,10 +487,10 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    declares `1.2.0` (the same floor its sibling reference plugins
    `phlix-plugin-anilist` and `phlix-plugin-trakt` pin). Do not
    conflate that with the shared-pin era: the `detain/phlix-shared`
-   constraint in `composer.json` (here `^0.54.0`) covers the
+   constraint in `composer.json` (here `^0.59.0`) covers the
    *build-time* contracts — `MetadataSourceInterface` exists in shared
    since v0.15.0 and `ConfigurableInterface` since v0.18.0, both well
-   inside `^0.54.0` — while `phlix_min_server_version` speaks about
+   inside `^0.59.0` — while `phlix_min_server_version` speaks about
    the *running* server: a plugin compiled against a recent shared may
    only claim an older floor if the server-side seams it calls were
    actually shipped there. The `events` aliases you may declare there
