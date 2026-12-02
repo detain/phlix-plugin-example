@@ -478,7 +478,10 @@ PHP;
 
         self::assertSame(1, $result['exit'], $result['output']);
         self::assertStringContainsString(
-            sprintf('::error::Only 0 require-dev package(s) in the corpus, below the floor of %d', self::MIN_DEV_PACKAGES),
+            sprintf(
+                '::error::Only 0 require-dev package(s) in the corpus, below the floor of %d',
+                self::MIN_DEV_PACKAGES,
+            ),
             $result['output'],
         );
         self::assertStringContainsString('Do NOT restore --no-dev', $result['output']);
@@ -855,11 +858,17 @@ PHP;
         }
 
         while (count($sections['packages']) < $runtime) {
-            $sections['packages'][] = ['name' => 'filler/runtime-' . count($sections['packages']), 'version' => '1.0.0'];
+            $sections['packages'][] = [
+                'name' => 'filler/runtime-' . count($sections['packages']),
+                'version' => '1.0.0',
+            ];
         }
 
         while (count($sections['packages-dev']) < $dev) {
-            $sections['packages-dev'][] = ['name' => 'filler/dev-' . count($sections['packages-dev']), 'version' => '1.0.0'];
+            $sections['packages-dev'][] = [
+                'name' => 'filler/dev-' . count($sections['packages-dev']),
+                'version' => '1.0.0',
+            ];
         }
 
         $path = $this->workDir . '/composer-' . bin2hex(random_bytes(4)) . '.lock';
@@ -942,7 +951,11 @@ PHP;
             $flags = $found[1];
         }
 
-        self::assertNotSame([], $flags, 'AUDIT_ARGUMENTS parsed to an empty list — the assertion below would be vacuous.');
+        self::assertNotSame(
+            [],
+            $flags,
+            'AUDIT_ARGUMENTS parsed to an empty list — the assertion below would be vacuous.',
+        );
 
         return $flags;
     }

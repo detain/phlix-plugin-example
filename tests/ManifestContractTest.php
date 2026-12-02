@@ -118,7 +118,19 @@ final class ManifestContractTest extends TestCase
 
     public function test_manifest_greeting_default_mirrors_the_class_constant(): void
     {
-        $default = $this->manifest()['settings']['greeting']['default'] ?? null;
+        $settings = $this->manifest()['settings'] ?? null;
+        $this->assertIsArray(
+            $settings,
+            'plugin.json must carry a "settings" object the host persists before configure()',
+        );
+
+        $greeting = $settings['greeting'] ?? null;
+        $this->assertIsArray(
+            $greeting,
+            'the "greeting" setting must be an object of label/description/default metadata',
+        );
+
+        $default = $greeting['default'] ?? null;
 
         $this->assertIsString(
             $default,
@@ -169,20 +181,31 @@ final class ManifestContractTest extends TestCase
                 . ' declares the empty set explicitly rather than omitting the key',
         );
 
+        $declaredAliases = [];
         foreach ($declared as $alias) {
             $this->assertIsString(
                 $alias,
                 'every declared "events" entry must be a string alias the host can'
                     . ' validate against Phlix\Shared\Plugin\EventNameMap',
             );
+            $declaredAliases[] = $alias;
         }
 
         // Zero-argument construction is part of the template contract: the
         // reference entry resolves every constructor parameter by default so
         // the subscription set is reachable without host context.
-        $subscribed = array_map('strval', array_keys((new $entry())->subscribedEvents()));
+        $entryInstance = new $entry();
+        $this->assertInstanceOf(
+            LifecycleInterface::class,
+            $entryInstance,
+            'subscribedEvents() is a lifecycle-contract method — a manifest entry'
+                . ' that does not implement LifecycleInterface has no subscriptions'
+                . ' to compare the declared set against',
+        );
 
-        $declaredSet = array_map('strval', $declared);
+        $subscribed = array_keys($entryInstance->subscribedEvents());
+
+        $declaredSet = $declaredAliases;
         sort($declaredSet);
         sort($subscribed);
 

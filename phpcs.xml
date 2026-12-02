@@ -1,10 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ruleset name="Phlix Plugin Example">
-    <description>PSR-12 plus docblock-alignment enforcement for phlix-plugin-example (src/ and scripts/)</description>
+    <description>PSR-12 plus docblock-alignment enforcement for phlix-plugin-example (src/, scripts/ and tests/). tests/ is scanned by the same bare `vendor/bin/phpcs` surface as src/ and scripts/ — the only relaxations are PSR1.Methods.CamelCapsMethodName (this repo's house rule mandates snake_case test_* names, which raw PSR-12 rejects) and PSR1.Classes.ClassDeclaration.MultipleClasses (in-file test doubles co-located with their only consumer), both lifted for tests/ only, mirroring the counts classified in phlix-shared's shipped phpcs-tests.xml; folded into one surface because CI runs a single bare phpcs invocation and the config must carry the tests/ scope.</description>
     <file>src</file>
     <file>scripts</file>
+    <file>tests</file>
     <exclude-pattern>vendor/</exclude-pattern>
     <rule ref="PSR12"/>
+    <!--
+        Test methods are named test_snake_case_* by house convention; raw
+        PSR-12 rejects that spelling, so the camel-caps rule is lifted only
+        for the tests/ surface. src/ and scripts/ keep the strict naming law.
+    -->
+    <rule ref="PSR1.Methods.CamelCapsMethodName">
+        <exclude-pattern>tests/*</exclude-pattern>
+    </rule>
+    <!--
+        1 error (measured): RecordingEntry in HelloMetadataProviderTest.php,
+        an in-file test double deliberately co-located with its only consumer
+        and outside the autoloadable namespace — the same classification
+        phlix-shared documents for its tests surface. src/ and scripts/ keep
+        one-class-per-file.
+    -->
+    <rule ref="PSR1.Classes.ClassDeclaration.MultipleClasses">
+        <exclude-pattern>tests/*</exclude-pattern>
+    </rule>
     <!--
         Doc-block continuation lines must align on the ` * ` column. The W-min36
         batch had to repair a mangled provider docblock by hand; without this

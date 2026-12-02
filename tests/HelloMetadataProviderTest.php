@@ -72,20 +72,24 @@ final class HelloMetadataProviderTest extends TestCase
         $provider = new HelloMetadataProvider();
         $container = $this->createStub(ContainerInterface::class);
 
-        // Capture the return value to verify it is void
-        $returnValue = $provider->onEnable($container);
+        // The `: void` return type is enforced by PHP itself — a hook that
+        // returned a value would fatal here — so surviving the call with the
+        // container accepted is the whole assertion; capturing the result to
+        // assertNull it would pin a type the language already rejects.
+        $provider->onEnable($container);
 
-        $this->assertNull($returnValue);
+        $this->addToAssertionCount(1);
     }
 
     public function test_on_disable_returns_void(): void
     {
         $provider = new HelloMetadataProvider();
 
-        // Capture the return value to verify it is void
-        $returnValue = $provider->onDisable();
+        // Same law as onEnable(): `: void` is language-enforced, so a clean
+        // invocation is the assertion — nothing observable leaks to capture.
+        $provider->onDisable();
 
-        $this->assertNull($returnValue);
+        $this->addToAssertionCount(1);
     }
 
     public function test_lookup_with_similar_path_returns_empty(): void
@@ -152,7 +156,8 @@ final class HelloMetadataProviderTest extends TestCase
         $provider->configure(['greeting' => 'Bonjour, Monde']);
 
         $this->assertSame(['title' => 'Bonjour, Monde'], $provider->getDetails('hello'));
-        // Exemption from the FIXTURE_PATH rule: the README snippet prints the raw path, and this test mirrors it verbatim.
+        // Exemption from the FIXTURE_PATH rule: the README snippet prints the raw path,
+        // and this test mirrors it verbatim.
         $this->assertSame(['title' => 'Bonjour, Monde'], $provider->lookup('/test/hello.mkv'));
         $this->assertSame([], $provider->lookup('/anything/else'));
     }
