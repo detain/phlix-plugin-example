@@ -7,15 +7,20 @@
 
 This repo is the canonical hello-world template for Phlix plugin
 authors. It does almost nothing on purpose — but it is armed exactly
-like a real plugin: it implements the three shared contracts a
-metadata provider is consulted through
-(`LifecycleInterface` + `ConfigurableInterface` +
-`MetadataSourceInterface`), answers the metadata triad with a fixed
-greeting for one well-known fixture, delivers the manifest `greeting`
-setting through `configure()`, and ships with a CI workflow plus
-PHPUnit tests so you can fork it as a starter. Read **"What it does"**
-below for the call-path tour — `lookup()` is a didactic helper the
-host never calls, and the live call paths are named there.
+like a real plugin:
+
+- it implements the three shared contracts a metadata provider is
+  consulted through (`LifecycleInterface` +
+  `ConfigurableInterface` + `MetadataSourceInterface`);
+- it answers the metadata triad with a fixed greeting for one
+  well-known fixture, and delivers the manifest `greeting` setting
+  through `configure()`;
+- it ships with a CI workflow plus PHPUnit tests, so you can fork
+  it as a starter.
+
+Read **"What it does"** below for the call-path tour — `lookup()` is
+a didactic helper the host never calls, and the live call paths are
+named there.
 
 ## What it does
 
@@ -81,33 +86,7 @@ Install into a running Phlix server:
    (`*.zip`, `*.tar.gz`, `*.tgz`), or a **stub** `plugin.json` whose
    `source` field points at such an archive.
 
-   ⚠ **A GitHub URL paste completes only on a server build that
-   carries the vetted-archive-hop cure — on `phlix-server` master
-   since 2026-11-05 (`45922861`).** Every
-   `https://github.com/OWNER/REPO/archive/…` URL answers `302`, and
-   the R20-02 SSRF gate still refuses redirects before extraction —
-   with exactly one vetted exception, checked as a pure header
-   predicate (`vettedGitHubArtifactRedirect`) ahead of the refusal: a
-   single 3xx whose lone `Location` names
-   `https://codeload.github.com/{same owner}/{same repo}/` in the
-   `tar.gz`/`zip` shape with a non-empty ref (no port, userinfo, query
-   or fragment) is re-requested as one terminal leg under every other
-   unchanged gate. A second redirect, a mismatched owner/repo, or any
-   foreign redirect target is still refused byte-identically:
-   `HTTP redirects are not allowed (received HTTP/1.1 302 Found)`.
-   No release tag carries the cure yet (newest at this writing,
-   `v1.2.3`, predates it), so on a released host a GitHub paste still
-   fails; derive the boundary the way **Fork as a starter** step 2
-   teaches — `git describe --contains 45922861` in a `phlix-server`
-   checkout names the first tag shipping the hop (until the next cut
-   it errors, and that error is itself the answer: no released build
-   has it). The recipe this README used to print — paste the
-   `raw.githubusercontent.com/.../main/plugin.json` URL — fails twice
-   over regardless of any cure: the branch is `master` (that URL
-   404s), and even corrected, this manifest has no `source` field, so
-   the stub arm throws
-   `Stub plugin.json must contain a "source" field pointing at a
-   tarball or zip.` What works today:
+   What works today:
 
    - **Local archive (the procedure verified in this fix's walk):**
      from one directory above your checkout, package it (a single
@@ -139,14 +118,42 @@ Install into a running Phlix server:
      catalog), or the operator sets `PHLIX_PLUGINS_ALLOW_UNVERIFIED=1`
      as an escape hatch (logs a warning). A catalog *install* click
      resolves to a `github.com/.../archive/...` fetch, so the curated
-     path rides the same vetted hop on a host that carries it — the
+     path rides the vetted hop described below on a host that carries it — the
      cure was cut for exactly that dev-channel install, and following
      GitHub's canonical `Location` (rather than raw `codeload`
      aliases) keeps the bytes equal to the catalog's `artifactSha256`
      pins. On a host build without the hop the curated click still
-     dies at the 302 refusal above. HTTPS-only applies unless
+     dies at the 302 refusal below. HTTPS-only applies unless
      `PHLIX_PLUGINS_ALLOW_HTTP=1` (the admin endpoint stays
      HTTPS/`file://`-only regardless).
+
+   ⚠ **A GitHub URL paste completes only on a server build that
+   carries the vetted-archive-hop cure — on `phlix-server` master
+   since 2026-11-05 (`45922861`).** Every
+   `https://github.com/OWNER/REPO/archive/…` URL answers `302`, and
+   the R20-02 SSRF gate still refuses redirects before extraction —
+   with exactly one vetted exception, checked as a pure header
+   predicate (`vettedGitHubArtifactRedirect`) ahead of the refusal: a
+   single 3xx whose lone `Location` names
+   `https://codeload.github.com/{same owner}/{same repo}/` in the
+   `tar.gz`/`zip` shape with a non-empty ref (no port, userinfo, query
+   or fragment) is re-requested as one terminal leg under every other
+   unchanged gate. A second redirect, a mismatched owner/repo, or any
+   foreign redirect target is still refused byte-identically:
+   `HTTP redirects are not allowed (received HTTP/1.1 302 Found)`.
+   No release tag carries the cure yet (newest at this writing,
+   `v1.2.3`, predates it), so on a released host a GitHub paste still
+   fails; derive the boundary the way **Fork as a starter** step 2
+   teaches — `git describe --contains 45922861` in a `phlix-server`
+   checkout names the first tag shipping the hop (until the next cut
+   it errors, and that error is itself the answer: no released build
+   has it). The recipe this README used to print — paste the
+   `raw.githubusercontent.com/.../main/plugin.json` URL — fails twice
+   over regardless of any cure: the branch is `master` (that URL
+   404s), and even corrected, this manifest has no `source` field, so
+   the stub arm throws
+   `Stub plugin.json must contain a "source" field pointing at a
+   tarball or zip.`
 
 4. The server downloads (or copies) the archive, validates the
    manifest with `Phlix\Plugins\Manifest\ManifestSchema` against the
@@ -447,6 +454,18 @@ lifecycle diagram and the manifest event alias table:
 - [`docs/plugins/manifest.md`](https://github.com/detain/phlix-docs/blob/master/docs/plugins/manifest.md)
 - [`docs/plugins/install-from-url.md`](https://github.com/detain/phlix-docs/blob/master/docs/plugins/install-from-url.md)
 - [`docs/plugins/trusted-plugin-list.md`](https://github.com/detain/phlix-docs/blob/master/docs/plugins/trusted-plugin-list.md)
+
+## Requirements
+
+- **PHP >= 8.3** — the only declared source of the floor is
+  `composer.json` (`"php": ">=8.3"`); CI exercises both 8.3 and 8.4
+  (`.github/workflows/test.yml`, the `phpunit` job matrix `php`).
+- **Composer** — pulls the build-time contracts
+  (`detain/phlix-shared`) and the gate tooling (PHPUnit, PHPStan,
+  PHPCS) that the section below runs.
+- **A running Phlix server** — needed only to install and enable
+  the plugin (see **Install**); `vendor/bin/phpunit` runs against
+  the contracts alone, with no host process involved.
 
 ## Running the tests locally
 
