@@ -34,7 +34,7 @@ PHPBLOCK;
 // carries a @copyright/@license docblock, the description line is advisory).
 $descriptions = [
     'src/HelloMetadataProvider.php'          => 'Reference metadata-provider plugin for Phlix',
-    'tests/HelloMetadataProviderTest.php'    => 'Smoke tests for HelloMetadataProvider',
+    'tests/HelloMetadataProviderTest.php'    => 'Behavioral pins for HelloMetadataProvider',
     'tests/bootstrap.php'                     => 'Test bootstrap for the plugin PHPUnit suite',
     'tests/ManifestContractTest.php'         => 'Manifest-to-contract pins for the reference plugin',
     'tests/SecurityAuditCheckTest.php'       => 'Security Audit Check Test',

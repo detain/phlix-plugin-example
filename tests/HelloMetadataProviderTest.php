@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Smoke tests for HelloMetadataProvider.
+ * Behavioral pins for HelloMetadataProvider.
  *
  * @copyright 2026 Joe Huss <detain@interserver.net>
  * @license   MIT
@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 
 /**
- * Smoke tests for the reference {@see HelloMetadataProvider} plugin.
+ * Behavioral pins for the reference {@see HelloMetadataProvider} plugin.
  *
  * Exercises the plugin's own contract in isolation — the settings seam
  * ({@see HelloMetadataProvider::configure()}), the host-driven metadata

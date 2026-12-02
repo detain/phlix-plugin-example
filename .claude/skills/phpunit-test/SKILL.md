@@ -28,7 +28,7 @@ Adds a PHPUnit `^12.5` test file under `tests/` that is byte-for-byte consistent
    <?php
 
    /**
-    * Smoke tests for HelloMetadataProvider.
+    * Behavioral pins for HelloMetadataProvider.
     *
     * @copyright 2026 Joe Huss <detain@interserver.net>
     * @license   MIT
