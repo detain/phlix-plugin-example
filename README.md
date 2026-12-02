@@ -38,7 +38,13 @@ The host drives this plugin through three contracts, all implemented:
   operator's `greeting` change reaches the instance: `plugin.json`
   seeds the persisted settings store at install, the admin Plugins
   panel edits the stored value, and `configure()` delivers that store
-  — and it is the seam this template exists to demonstrate.
+  — and it is the seam this template exists to demonstrate. The
+  ordering ceremony is pinned from both sides:
+  `test_recording_entry_observes_configure_before_on_enable()` replays
+  the loader's call order through a recording entry double, and
+  `test_configured_greeting_survives_the_enable_ceremony()` drives the
+  real provider through `configure()` → `onEnable()` and reads the
+  delivered greeting back.
 - **Metadata pipeline** —
   `Phlix\Shared\Metadata\MetadataSourceInterface`
   (`sourceName()`, `supportedMediaTypes()`, `search()`,

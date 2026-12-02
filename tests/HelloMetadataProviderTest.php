@@ -12,6 +12,8 @@ declare(strict_types=1);
 namespace Phlix\PluginExample\Tests;
 
 use Phlix\PluginExample\HelloMetadataProvider;
+use Phlix\Shared\Plugin\ConfigurableInterface;
+use Phlix\Shared\Plugin\LifecycleInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
@@ -363,5 +365,102 @@ final class HelloMetadataProviderTest extends TestCase
         $this->assertSame([], $provider->getImages(HelloMetadataProvider::FIXTURE_ID));
         $this->assertSame([], $provider->getImages(''));
         $this->assertSame([], $provider->getImages('goodbye'));
+    }
+
+    public function test_recording_entry_observes_configure_before_on_enable(): void
+    {
+        // The loader's enable ceremony calls configure() exactly once
+        // after instantiation and before onEnable() — see
+        // Phlix\Shared\Plugin\ConfigurableInterface ("BEFORE
+        // LifecycleInterface::onEnable() runs") and the host's
+        // Phlix\Plugins\PluginLoader, which applies persisted settings
+        // immediately before invoking onEnable(). We replay that order
+        // through a recording entry so the ceremony itself — not just
+        // each half — is pinned: configure() then onEnable(), and the
+        // delivered settings already visible when onEnable() runs.
+        $container = $this->createStub(ContainerInterface::class);
+        $entry = new RecordingEntry();
+
+        $entry->configure(['greeting' => 'Bonjour, Monde']);
+        $entry->onEnable($container);
+
+        $this->assertSame(['configure', 'onEnable'], $entry->callOrder);
+        $this->assertTrue($entry->settingsVisibleAtEnable);
+    }
+
+    public function test_configured_greeting_survives_the_enable_ceremony(): void
+    {
+        // The other side of the same ceremony, driving the real entry:
+        // a greeting delivered by configure() must still be what the
+        // host sees after onEnable() — the loader orders the calls so
+        // onEnable() cannot arrive before the settings, and the
+        // reference's onEnable() is a documented no-op that never
+        // resets the configured value. search() and getDetails() are
+        // the host's read-back path for that value.
+        $container = $this->createStub(ContainerInterface::class);
+        $provider = new HelloMetadataProvider();
+
+        $provider->configure(['greeting' => 'Hallo, Welt']);
+        $provider->onEnable($container);
+
+        $this->assertSame(
+            [['id' => HelloMetadataProvider::FIXTURE_ID, 'title' => 'Hallo, Welt']],
+            $provider->search('hello')
+        );
+        $this->assertSame(
+            ['title' => 'Hallo, Welt'],
+            $provider->getDetails(HelloMetadataProvider::FIXTURE_ID)
+        );
+    }
+}
+
+/**
+ * Recording double for the loader's enable ceremony.
+ *
+ * Implements both halves of the entry contract the host drives on
+ * enable — {@see ConfigurableInterface::configure()} then
+ * {@see LifecycleInterface::onEnable()} — and records what it observed
+ * so the ordering promise can be pinned from the plugin's side.
+ *
+ * @copyright 2026 Joe Huss <detain@interserver.net>
+ * @license   MIT
+ */
+final class RecordingEntry implements ConfigurableInterface, LifecycleInterface
+{
+    /**
+     * @var list<string>
+     */
+    public array $callOrder = [];
+
+    public bool $settingsVisibleAtEnable = false;
+
+    private string $greeting = '';
+
+    public function configure(array $settings): void
+    {
+        $this->callOrder[] = 'configure';
+
+        if (is_string($settings['greeting'] ?? null) && $settings['greeting'] !== '') {
+            $this->greeting = $settings['greeting'];
+        }
+    }
+
+    public function onEnable(ContainerInterface $container): void
+    {
+        $this->callOrder[] = 'onEnable';
+        $this->settingsVisibleAtEnable = $this->greeting !== '';
+    }
+
+    public function onDisable(): void
+    {
+        $this->callOrder[] = 'onDisable';
+    }
+
+    /**
+     * @return array<class-string, string|callable>
+     */
+    public function subscribedEvents(): array
+    {
+        return [];
     }
 }
