@@ -264,16 +264,22 @@ metadata plugins, not by this demo:
   `MAX_RETRY_AFTER_SECONDS = 3600`, because a literal
   `Retry-After: 31536000` would otherwise park a queued scrobble for
   a year. Trust the header's direction, clamp its magnitude.
-- **Identify yourself: send a descriptive `User-Agent`.** Four
-  plugins stamp one deliberately — `phlix-plugin-trakt` sends
+- **Identify yourself: send a descriptive `User-Agent`.** Six plugins
+  stamp one deliberately — `phlix-plugin-trakt` sends
   `phlix/trakt (+https://github.com/detain/phlix-plugin-trakt)` on
   every request, `phlix-plugin-anilist` stamps its `USER_AGENT`
   constant likewise, `phlix-plugin-myanimelist` carries the plugin
-  version in it, and `phlix-plugin-opensubtitles`' API terms *require*
-  a contact identity in the UA (`phlix-plugin-omdb` is the current
-  exception: it rides the vendor default — not the part to copy). An
-  anonymous UA gets your plugin rate-limited or blocked on some other
-  tenant's misbehaviour, with no way for the provider to reach you.
+  version in it, `phlix-plugin-opensubtitles`' API terms *require* a
+  contact identity in the UA, `phlix-plugin-lastfm` stamps the same
+  `phlix/<name> (+URL)` idiom (its URL points at the `phlix-server`
+  repo — a nit, but still a stamp), and `phlix-plugin-musicbrainz`
+  treats it as config: a `DEFAULT_USER_AGENT` constant surfaced as a
+  `user_agent` plugin setting — MusicBrainz policy requires a
+  descriptive contact UA — sanitised at the settings boundary before
+  any request. `phlix-plugin-omdb` is the sole exception: it rides
+  the vendor default — not the part to copy. An anonymous UA gets
+  your plugin rate-limited or blocked on some other tenant's
+  misbehaviour, with no way for the provider to reach you.
 - **Defensive decoding must surface contract drift, not normalise it
   to empty.** When an upstream renames a field or reshapes its
   envelope, a decoder that coerces the surprise into `[]` hides the
