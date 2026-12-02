@@ -35,8 +35,10 @@ The host drives this plugin through three contracts, all implemented:
   "the ONLY channel by which a plugin receives its configured API
   keys/options" (`Phlix\Plugins\PluginLoader` in `phlix-server`,
   applied once between construction and `onEnable()`). That is how an
-  operator's `greeting` override from `plugin.json` reaches the
-  instance — and it is the seam this template exists to demonstrate.
+  operator's `greeting` change reaches the instance: `plugin.json`
+  seeds the persisted settings store at install, the admin Plugins
+  panel edits the stored value, and `configure()` delivers that store
+  — and it is the seam this template exists to demonstrate.
 - **Metadata pipeline** —
   `Phlix\Shared\Metadata\MetadataSourceInterface`
   (`sourceName()`, `supportedMediaTypes()`, `search()`,
@@ -199,6 +201,25 @@ $provider->lookup('/anything/else');  // []
 The fixture path lives at
 `Phlix\PluginExample\HelloMetadataProvider::FIXTURE_PATH` if you want
 to reference it from tests.
+
+## Settings
+
+`plugin.json` is the canonical source for the keys below — it carries
+the declaration and the `default` the host seeds into its persisted
+settings store at install (`PluginLoader::defaultSettings()` and
+`updateSettings()` in `phlix-server`). The admin **Plugins** panel's
+configure form edits the stored values
+(`PUT /api/v1/admin/plugins/{name}/settings`), and the loader delivers
+the store to the instance through `configure()` alone.
+
+| Setting | Label | Type | Required | Default | Edit path | Description |
+|---------|-------|------|----------|---------|-----------|-------------|
+| `greeting` | Greeting | string | No | `Hello, World` | admin Plugins panel → configure form | Title this metadata source returns for the demo fixture. Demonstrates the settings seam: the host delivers the persisted value through `ConfigurableInterface::configure()`. |
+
+The `Default` cell is copied from `plugin.json`
+(`settings.greeting.default`), and `tests/ManifestContractTest.php`
+pins that default to the class's `DEFAULT_GREETING` constant — edit
+`plugin.json` first and mirror the change here and in the constant.
 
 ## Settings & secrets
 

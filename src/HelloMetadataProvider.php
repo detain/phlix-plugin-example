@@ -26,8 +26,9 @@ use Psr\Container\ContainerInterface;
  * - `Phlix\Shared\Plugin\LifecycleInterface` — the instantiate/enable/
  *   disable contract the loader runs every plugin through.
  * - `Phlix\Shared\Plugin\ConfigurableInterface` — the persisted-
- *   settings channel; {@see self::configure()} is how a `greeting`
- *   override from `plugin.json` reaches the instance.
+ *   settings channel; {@see self::configure()} is how the live
+ *   `greeting` from the persisted store (seeded from the
+ *   `plugin.json` default at install) reaches the instance.
  * - `Phlix\Shared\Metadata\MetadataSourceInterface` — the metadata
  *   triad {@see self::search()} → {@see self::getDetails()} /
  *   {@see self::getImages()} that the host pipeline drives, plus the
@@ -101,18 +102,19 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
     public const FIXTURE_ID = 'hello';
 
     /**
-     * Default greeting used when the plugin's `greeting` setting has not
-     * been overridden in `plugin.json`. Mirrors the default declared in
-     * the manifest so the in-class fallback matches what the loader
-     * persists at install time.
+     * Fallback greeting used when no usable `greeting` reaches the
+     * instance through {@see configure()} — on a host the value comes
+     * from the persisted store (seeded from the `plugin.json` default
+     * at install). Mirrors the default declared in the manifest so the
+     * in-class fallback matches what the loader seeds.
      */
     private const DEFAULT_GREETING = 'Hello, World';
 
     /**
      * Greeting returned as the metadata title. Defaults to
      * {@see DEFAULT_GREETING}; tests and direct instantiations may
-     * override it through the constructor, and the host delivers a
-     * `plugin.json` `greeting` override through {@see configure()} —
+     * override it through the constructor, and the host delivers the
+     * persisted `greeting` setting through {@see configure()} —
      * the settings seam this reference class implements by design.
      */
     private string $greeting;
@@ -133,9 +135,11 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      *
      * `PluginLoader` calls this exactly once, after the container has
      * built the instance and before {@see onEnable()} — the only channel
-     * by which a `greeting` override from `plugin.json` reaches this
-     * plugin. A missing key, a non-string, or an empty string leaves the
-     * current greeting untouched: the manifest already declares
+     * by which the plugin's live `greeting` reaches it: the persisted
+     * store (seeded from the `plugin.json` default at install, edited
+     * from the admin Plugins panel) is what is delivered. A missing key,
+     * a non-string, or an empty string leaves the current greeting
+     * untouched: the manifest already declares
      * `type: string`, so this is the parse-at-the-boundary belt — absorb
      * what is usable, keep the last good value otherwise, and never
      * abort enabling over operator-config noise.
