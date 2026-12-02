@@ -102,6 +102,17 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
     public const FIXTURE_ID = 'hello';
 
     /**
+     * Media-type slugs {@see supportedMediaTypes()} advertises for this
+     * source. The host registers the source under each listed slug and
+     * consults it only for matching items, so this is registration
+     * data: hoisted to a constant it is defined exactly once and cannot
+     * drift per call. The README triad story pins the same list (the
+     * source is "registered for `movie` items"); forkers replace the
+     * list with every type they can answer for, never the mechanism.
+     */
+    private const MEDIA_TYPES = ['movie'];
+
+    /**
      * Fallback greeting used when no usable `greeting` reaches the
      * instance through {@see configure()} — on a host the value comes
      * from the persisted store (seeded from the `plugin.json` default
@@ -228,15 +239,17 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      * The media types this source can provide metadata for.
      *
      * The host registers the source under each listed media-type slug
-     * and consults it only for matching items. The reference fixture
-     * models a movie file; a real provider lists every type it can
-     * answer for (e.g. `['anime', 'series']`).
+     * and consults it only for matching items. The list comes from the
+     * {@see MEDIA_TYPES} constant so the registration data lives in one
+     * immutable place. The reference fixture models a movie file; a
+     * real provider replaces the list with every type it can answer for
+     * (e.g. `['anime', 'series']`).
      *
      * @return list<non-empty-string> Media-type slugs.
      */
     public function supportedMediaTypes(): array
     {
-        return ['movie'];
+        return self::MEDIA_TYPES;
     }
 
     /**

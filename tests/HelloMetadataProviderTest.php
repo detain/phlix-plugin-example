@@ -22,10 +22,13 @@ use Psr\Container\ContainerInterface;
  * Exercises the plugin's own contract in isolation — the settings seam
  * ({@see HelloMetadataProvider::configure()}), the host-driven metadata
  * pair ({@see HelloMetadataProvider::search()} →
- * {@see HelloMetadataProvider::getDetails()}), the didactic lookup helper,
- * empty event bindings and lifecycle no-ops — so the template can be
- * verified with `composer install && vendor/bin/phpunit`, with or without
- * the host application on the classpath.
+ * {@see HelloMetadataProvider::getDetails()}), the identity pair
+ * ({@see HelloMetadataProvider::sourceName()} →
+ * {@see HelloMetadataProvider::supportedMediaTypes()}) with the empty
+ * {@see HelloMetadataProvider::getImages()} contract, the didactic lookup
+ * helper, empty event bindings and lifecycle no-ops — so the template can
+ * be verified with `composer install && vendor/bin/phpunit`, with or
+ * without the host application on the classpath.
  */
 final class HelloMetadataProviderTest extends TestCase
 {
@@ -326,5 +329,39 @@ final class HelloMetadataProviderTest extends TestCase
         foreach ($matches as $match) {
             $this->assertSame(['title' => $match['title']], $provider->getDetails($match['id']));
         }
+    }
+
+    public function test_source_name_returns_the_source_name_constant(): void
+    {
+        // README triad story: the reference source identifies itself as
+        // `example` — the slug an admin adds to a
+        // `metadata.provider_priority` list. Pin the identity pair to
+        // the public constant the admin-facing docs quote.
+        $provider = new HelloMetadataProvider();
+
+        $this->assertSame(HelloMetadataProvider::SOURCE_NAME, $provider->sourceName());
+    }
+
+    public function test_supported_media_types_is_the_movie_list(): void
+    {
+        // README triad story: registered for `movie` items
+        // (`supportedMediaTypes()`). The value comes from the private
+        // MEDIA_TYPES constant; pin the contract-visible shape.
+        $provider = new HelloMetadataProvider();
+
+        $this->assertSame(['movie'], $provider->supportedMediaTypes());
+    }
+
+    public function test_get_images_returns_empty_contract_shape(): void
+    {
+        // README triad story: getImages() always returns `[]` — the
+        // reference ships no artwork, and an empty map is the
+        // contract-legal way to say so. Holds for the fixture id and
+        // for any other id alike.
+        $provider = new HelloMetadataProvider();
+
+        $this->assertSame([], $provider->getImages(HelloMetadataProvider::FIXTURE_ID));
+        $this->assertSame([], $provider->getImages(''));
+        $this->assertSame([], $provider->getImages('goodbye'));
     }
 }
