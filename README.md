@@ -205,9 +205,14 @@ The in-process demo below mirrors that host path, and
 (`test_readme_in_process_demo_holds`) alongside behavioral tests for
 the `configure()` absorb rule (missing, empty-string and non-string
 `greeting` values keep the last good greeting) and the `search()` →
-`getDetails()` pair:
+`getDetails()` pair. The block below is a complete PHP file — header
+and autoloader included — so it runs as written from the repo root
+once `composer install` has resolved `detain/phlix-shared`:
 
 ```php
+<?php
+require 'vendor/autoload.php';
+
 $provider = new \Phlix\PluginExample\HelloMetadataProvider();
 $provider->configure(['greeting' => 'Bonjour, Monde']); // the host's settings channel
 $provider->getDetails('hello');   // ['title' => 'Bonjour, Monde']
@@ -393,6 +398,48 @@ gate (`src/Media/Metadata/MetadataManager.php:461`, `:628` —
 refresh (`$force`) bypasses even that. Budget every upstream call
 like a rate-limited API must survive a whole-library pass, not just
 one detail page.
+
+## Events
+
+The host dispatches PSR-14 events (`psr/event-dispatcher`; in
+`phlix-server`, `Phlix\Common\Events\ListenerRegistry` is the
+subscribe facade and `EventDispatcherFactory` builds the dispatcher
+from it). The producers are real runtime moments: playback
+transitions (`src/Session/PlaybackController.php:857` dispatches
+`PlaybackStarted`, `:881`/`:905`/`:950` the pause/resume/stop
+counterparts), library scans
+(`src/Media/Library/MediaScanner.php:3567` `LibraryScanStarted`,
+`:3621` `MediaItemAdded`), and user sessions (`src/Auth/AuthManager.php:2807`
+`UserLoggedIn`). The shared event classes ride three manifest alias
+families — `phlix.playback.*`, `phlix.library.*`, `phlix.user.*` —
+translated by `Phlix\Shared\Plugin\EventNameMap` in
+`detain/phlix-shared`.
+
+A provider subscribes through the lifecycle contract: the loader
+calls `subscribedEvents()` once `onEnable()` has returned, and
+attaches every `event FQCN => handler` pair to the registry, where a
+handler is either a method name on the entry instance (the loader
+binds it as `[$instance, $method]` — `PluginLoader::resolveCallable`)
+or any PHP callable. The one line a listening fork would add:
+
+```php
+public function subscribedEvents(): array { return [\Phlix\Shared\Events\Library\MediaItemAdded::class => 'onMediaItemAdded']; }
+```
+
+This reference class subscribes to none — deliberately.
+`subscribedEvents()` returns `[]` (pinned by
+`test_subscribed_events_is_empty`) and `plugin.json` declares
+`events: []` to match; `tests/ManifestContractTest.php` pins the two
+sets equal, so an entry class that starts listening without updating
+its manifest reddens the build. The reason the reference can stay
+silent is that a metadata provider never needs the dispatcher to be
+reached: the host consults the triad by direct call
+(`PluginSourceConsultation` — see **The call budget** above), and no
+event is required to answer one. Listeners are for the moments the
+triad cannot see — invalidating your own caches on
+`phlix.library.item.updated`, mirroring session state on
+`phlix.user.*` — and the fail-fast law tying manifest aliases to
+`subscribedEvents()` is stated under **Fork as a starter** step 2.
 
 ## Fork as a starter
 
