@@ -244,11 +244,14 @@ metadata plugins, not by this demo:
 - **Explicit timeout, TLS verification on.** Use the HTTP client the
   host runtime already carries — `Workerman\Http\Client`, constructed
   with `'timeout' => …` (`OmdbApi::HTTP_TIMEOUT_SEC` flows through as
-  exactly that option) — and never disable certificate verification;
-  `phlix-plugin-omdb` keeps HTTPS-only on every transport, including
-  its bounded cURL backstop. Never reach for `file_get_contents()` or
-  a raw socket without a timeout: a blocking call with no bound can
-  stall the worker process your plugin shares with the host.
+  exactly that option) — and never *silently* disable certificate
+  verification. `phlix-plugin-omdb` defaults verification ON and
+  exposes `use_ssl_verification` as a deliberate advanced opt-out
+  that logs a warning once when disabled; its HTTPS-only gate holds
+  on every transport, including its bounded cURL backstop, either
+  way. Never reach for `file_get_contents()` or a raw socket without
+  a timeout: a blocking call with no bound can stall the worker
+  process your plugin shares with the host.
 - **Bound your own retries.** `OmdbApi::enforceRateLimit()` shows a
   plugin staying inside its upstream's contract; retry storms are
   the plugin's problem, not the provider's fault budget.
@@ -261,15 +264,16 @@ metadata plugins, not by this demo:
   `MAX_RETRY_AFTER_SECONDS = 3600`, because a literal
   `Retry-After: 31536000` would otherwise park a queued scrobble for
   a year. Trust the header's direction, clamp its magnitude.
-- **Identify yourself: send a descriptive `User-Agent`.** Every live
-  plugin does — `phlix-plugin-trakt` sends
+- **Identify yourself: send a descriptive `User-Agent`.** Four
+  plugins stamp one deliberately — `phlix-plugin-trakt` sends
   `phlix/trakt (+https://github.com/detain/phlix-plugin-trakt)` on
   every request, `phlix-plugin-anilist` stamps its `USER_AGENT`
   constant likewise, `phlix-plugin-myanimelist` carries the plugin
   version in it, and `phlix-plugin-opensubtitles`' API terms *require*
-  a contact identity in the UA. An anonymous UA gets your plugin
-  rate-limited or blocked on some other tenant's misbehaviour, with
-  no way for the provider to reach you.
+  a contact identity in the UA (`phlix-plugin-omdb` is the current
+  exception: it rides the vendor default — not the part to copy). An
+  anonymous UA gets your plugin rate-limited or blocked on some other
+  tenant's misbehaviour, with no way for the provider to reach you.
 - **Defensive decoding must surface contract drift, not normalise it
   to empty.** When an upstream renames a field or reshapes its
   envelope, a decoder that coerces the surprise into `[]` hides the
@@ -313,8 +317,9 @@ metadata plugins, not by this demo:
 - **`workerman/http-client` belongs in `require-dev`, not `require`.**
   The host runtime already carries Workerman, so the client is a
   build-time symbol, not a shipped dependency: `phlix-plugin-omdb`
-  and `phlix-plugin-lastfm` declare `workerman/http-client` (and
-  `workerman/workerman`) under `require-dev` — that is what lets
+  and `phlix-plugin-lastfm` declare `workerman/http-client` under
+  `require-dev` (omdb also declares `workerman/workerman` there;
+  lastfm does not) — that is what lets
   `composer phpstan` (level 9 over `src/`, as in this repo's
   `phpstan.neon`) resolve `Workerman\Http\Client` without your
   plugin shipping its own copy of the host's event loop.
