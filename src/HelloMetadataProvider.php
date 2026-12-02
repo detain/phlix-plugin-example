@@ -153,7 +153,13 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      * untouched: the manifest already declares
      * `type: string`, so this is the parse-at-the-boundary belt — absorb
      * what is usable, keep the last good value otherwise, and never
-     * abort enabling over operator-config noise.
+     * abort enabling over operator-config noise. The fail-soft stays,
+     * but the drop is not silent: an unusable value emits one
+     * `error_log()` line naming the setting key and the received
+     * value's `get_debug_type()` — never the value itself, per the
+     * secrets rule in the README's "Settings & secrets" section — so an
+     * operator with a bad stored setting sees why the greeting did not
+     * change instead of guessing.
      *
      * @param array<string, mixed> $settings Raw persisted settings map,
      *     keyed by the names declared in `plugin.json`.
@@ -166,7 +172,14 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
 
         if (is_string($greeting) && $greeting !== '') {
             $this->greeting = $greeting;
+
+            return;
         }
+
+        error_log(
+            'example: unusable greeting setting (type=' . get_debug_type($greeting)
+            . ') — keeping previous value'
+        );
     }
 
     /**

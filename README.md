@@ -253,6 +253,14 @@ The `Default` cell is copied from `plugin.json`
 pins that default to the class's `DEFAULT_GREETING` constant — edit
 `plugin.json` first and mirror the change here and in the constant.
 
+An unusable stored `greeting` (a missing key, a non-string, or the
+empty string) never aborts enabling: `configure()` keeps the last good
+value and emits one `error_log()` line naming the setting key and the
+received value's `get_debug_type()` — never the value itself, per the
+logging rule under **Settings & secrets** — so a misconfigured store
+is visible in the server log instead of presenting as a greeting that
+silently refuses to change.
+
 ## Settings & secrets
 
 A real fork outgrows the demo quickly — usually by adding an upstream
