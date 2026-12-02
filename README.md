@@ -242,16 +242,101 @@ metadata plugins, not by this demo:
   calls costs nothing: pin an `https://` base URL as a constant
   (`OmdbApi::API_BASE`).
 - **Explicit timeout, TLS verification on.** Use the HTTP client the
-  host runtime already carries — `Workerman\Http\Client`,
-  constructed with `'timeout' => …` — and leave `verify_ssl` enabled.
-  `phlix-plugin-omdb` defaults verification on and exposes the
-  opt-out as a deliberate `use_ssl_verification` setting rather than
-  silently disabling it. Never reach for `file_get_contents()` or a
-  raw socket without a timeout: a blocking call with no bound can
+  host runtime already carries — `Workerman\Http\Client`, constructed
+  with `'timeout' => …` (`OmdbApi::HTTP_TIMEOUT_SEC` flows through as
+  exactly that option) — and never disable certificate verification;
+  `phlix-plugin-omdb` keeps HTTPS-only on every transport, including
+  its bounded cURL backstop. Never reach for `file_get_contents()` or
+  a raw socket without a timeout: a blocking call with no bound can
   stall the worker process your plugin shares with the host.
 - **Bound your own retries.** `OmdbApi::enforceRateLimit()` shows a
   plugin staying inside its upstream's contract; retry storms are
   the plugin's problem, not the provider's fault budget.
+- **Honour `Retry-After` on 429 — with bounds both ways.**
+  `phlix-plugin-anilist`'s `HttpClient` obeys the header but raises
+  short values to a floor (`MIN_RETRY_AFTER_SEC = 1.0` — a 429 that
+  asks for a zero-delay retry must never produce one) and caps the
+  automatic retries; `phlix-plugin-myanimelist` clamps the header to
+  `MAX_RETRY_AFTER_SEC = 300.0`; `phlix-plugin-lastfm` clamps at
+  `MAX_RETRY_AFTER_SECONDS = 3600`, because a literal
+  `Retry-After: 31536000` would otherwise park a queued scrobble for
+  a year. Trust the header's direction, clamp its magnitude.
+- **Identify yourself: send a descriptive `User-Agent`.** Every live
+  plugin does — `phlix-plugin-trakt` sends
+  `phlix/trakt (+https://github.com/detain/phlix-plugin-trakt)` on
+  every request, `phlix-plugin-anilist` stamps its `USER_AGENT`
+  constant likewise, `phlix-plugin-myanimelist` carries the plugin
+  version in it, and `phlix-plugin-opensubtitles`' API terms *require*
+  a contact identity in the UA. An anonymous UA gets your plugin
+  rate-limited or blocked on some other tenant's misbehaviour, with
+  no way for the provider to reach you.
+- **Defensive decoding must surface contract drift, not normalise it
+  to empty.** When an upstream renames a field or reshapes its
+  envelope, a decoder that coerces the surprise into `[]` hides the
+  break forever: the host reads an empty result as a legitimate miss
+  and moves on (`PluginSourceConsultation.php:90`/`:100`), so the
+  outage never becomes visible. `phlix-plugin-musicbrainz`'s
+  `HttpResponse` names the cost of silence — it once dropped `ETag`
+  and `Retry-After` headers, and it now classifies 429/503
+  explicitly as rate-limit ("the caller must back off"). Throw on a
+  shape you did not contract for: the consult loop isolates a
+  throwing source with one warning and consults the next one — loud
+  is recoverable, silent-empty is not.
+- **Keep "error" and "no match" distinct.** `[]` from `search()` or
+  `getDetails()` means *this provider has nothing for this item* —
+  the contract-legal empty map this demo itself returns. A transport
+  failure, a 5xx, or rate-limit exhaustion means *unknown*, and it
+  must reach the host as a throw: `PluginSourceConsultation::consult()`
+  catches per source (full path cited under the call budget below),
+  logs one warning, and lets
+  the next source answer. `phlix-plugin-lastfm`'s `LastfmOutcome` is
+  the granular shape — transient failures (transport drops, 429,
+  5xx) are typed apart from terminal ones. Returning `[]` on error
+  teaches the host your catalog is empty when the network is down.
+- **Separate sandbox and production endpoints explicitly.** Where an
+  upstream offers a sandbox host, name both base URLs as constants
+  (`https://`, per the first bullet), switch only through an explicit
+  setting, never fall back between them silently, and never send
+  production credentials to a sandbox host or sandbox ones to
+  production. No live estate plugin needs a sandbox today — this leg
+  exists for the fork whose API has one.
+- **Prefer header auth over query-string auth.** When the upstream
+  accepts it, ride a header — `phlix-plugin-opensubtitles` sends
+  `Authorization: Bearer <session token>`, as do the OAuth plugins.
+  A key in the query string leaks into every URL surface:
+  `phlix-plugin-omdb`'s `apikey` rides the query
+  (`http_build_query` in `OmdbApi`), and that is precisely why it
+  must ship `MASKED_APIKEY` + `redactSecrets()` to scrub the key out
+  of every log line and exception. If your API allows only query
+  keys, copy omdb's redaction discipline *before* writing the first
+  `http_build_query`.
+- **`workerman/http-client` belongs in `require-dev`, not `require`.**
+  The host runtime already carries Workerman, so the client is a
+  build-time symbol, not a shipped dependency: `phlix-plugin-omdb`
+  and `phlix-plugin-lastfm` declare `workerman/http-client` (and
+  `workerman/workerman`) under `require-dev` — that is what lets
+  `composer phpstan` (level 9 over `src/`, as in this repo's
+  `phpstan.neon`) resolve `Workerman\Http\Client` without your
+  plugin shipping its own copy of the host's event loop.
+
+**The call budget — the host calls you per item, per source, on live
+paths.** One `search()` plus one `getDetails()` is the *minimum* per
+source: `PluginSourceConsultation::consult()`
+(`phlix-server/src/Media/Metadata/Resolution/PluginSourceConsultation.php:82-115`)
+walks `orderedSources()` (`:133-150`), which runs the
+`metadata.provider_priority` list first and then continues through
+**every remaining registered source** of the item's media type.
+Those consults ride the resolution and match paths —
+`MovieMetadataResolver`/`SeriesMetadataResolver`, the once-per-item
+`PluginMetadataEnricher`, and matching driven from the HTTP
+controllers — so a browser action can fan out behind you. Your real
+budget is therefore *items × sources × calls-per-source*, and the
+only cushion is `MetadataManager`'s `hasRecentMetadata()` freshness
+gate (`src/Media/Metadata/MetadataManager.php:461`, `:628` —
+`metadata.cache_ttl_hours`, shipped default 24 hours) — and a forced
+refresh (`$force`) bypasses even that. Budget every upstream call
+like a rate-limited API must survive a whole-library pass, not just
+one detail page.
 
 ## Fork as a starter
 
@@ -304,7 +389,11 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    once you resolve `phlix-shared` from Packagist.
 4. Rewrite **`src/HelloMetadataProvider.php`** with your own
    implementation, keeping `onEnable()` cheap and doing the heavy work
-   behind the contract methods. The reference class already implements
+   behind the contract methods. That heavy work must be loop-safe:
+   the host calls those contract methods per item, per source, on the
+   request path — see the call budget under **Outbound calls** — so
+   budget every upstream call like it fires inside a scan you do not
+   control. The reference class already implements
    the interfaces your manifest `type` is consulted through (metadata
    providers: `MetadataSourceInterface`, settings via
    `ConfigurableInterface`) — keep the interfaces and replace their
