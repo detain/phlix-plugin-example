@@ -92,8 +92,8 @@ final class SecurityAuditCheckTest extends TestCase
     /**
      * Floors the script enforces, restated here deliberately.
      *
-     * Measured on this repository's committed lock 2026-08-06: 33 packages
-     * (5 require, 28 require-dev). {@see testFloorsMatchTheScript()} keeps
+     * Measured on this repository's committed lock 2026-12-02: 32 packages
+     * (5 require, 27 require-dev). {@see testFloorsMatchTheScript()} keeps
      * the two copies honest, so lowering the floor in the script alone reddens
      * this suite instead of quietly shrinking the gate.
      */
