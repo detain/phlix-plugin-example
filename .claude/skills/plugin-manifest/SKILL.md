@@ -58,6 +58,24 @@ A `settings` entry is an object keyed by setting name; each entry speaks the sch
 
 `events` is a flat JSON array of manifest **aliases** such as `"phlix.playback.started"` (schema pattern `^phlix\.[a-z]+(?:\.[a-z_]+)+$`), each checked against `Phlix\Shared\Plugin\EventNameMap` — never class-strings; empty for metadata providers. `signature` stays `null` until the plugin is signed for distribution.
 
+## Type→contract map
+
+`type` is a declared label, not a behaviour switch. The host validates it against the schema's 11-value enum (`vendor/detain/phlix-shared/schemas/manifest.schema.json`, same set as `Phlix\Shared\Plugin\ManifestType`) and persists it verbatim (`phlix-server` `src/Plugins/Repository/PluginRepository.php:70`), but `PluginLoader` never branches on it — what registers is decided by which interfaces the `entry` instance implements. The single place the server reads the type value is `src/Server/Http/Controllers/PluginAdminController.php:760`: the admin UI offers an OAuth callback URL only for a `scrobbler`. Server line numbers below are as of phlix-server master 2026-12-01.
+
+| `type` value | Required interface(s) | Host registry |
+|---|---|---|
+| `"metadata-provider"` | `Phlix\Shared\Metadata\MetadataSourceInterface` (plus `ConfigurableInterface` when the manifest ships `settings`) | `Phlix\Media\Metadata\Resolution\SourceRegistry` — `PluginLoader.php:498` checks the interface, `:499` registers. This repo's own type. |
+| `"subtitle-provider"` | `Phlix\Shared\Subtitle\SubtitleSourceInterface` | `Phlix\Media\Subtitles\SubtitleSourceRegistry` — `PluginLoader.php:509`/`:510`. Live: `phlix-plugin-opensubtitles`. |
+| `"ui-theme"` | `Phlix\Theming\ThemeSourceInterface` (supplies the token map; `ThemeSourceRegistry` refuses off-allowlist values) | `Phlix\Theming\ThemeSourceRegistry` — `PluginLoader.php:526`/`:528`; an invalid definition fails enable with `PluginEnableException` after unwiring. Replaced the never-called declarative `"theme": {"css": "..."}` manifest block (S84; that `registerFromPlugin` reader was deleted at S227). |
+| `"auth-provider"` | `Phlix\Shared\Auth\ProviderInterface` (on the provider object the plugin builds) | `Phlix\Auth\AuthProviderRegistry` — no `PluginLoader` arm; providers self-register from `onEnable()`, the pattern of the server-bundled plugins (`src/Plugins/Ldap/Plugin.php:103`, `Oidc/Plugin.php:117`, `Github/Plugin.php:81`). |
+| `"scrobbler"` | none dedicated — a `LifecycleInterface` class that subscribes via `subscribedEvents()` and attaches through `Phlix\Common\Events\ListenerRegistry` | no type-keyed registry; this is the one server-read type (`PluginAdminController.php:760`, OAuth callback offer). Live: `phlix-plugin-trakt` (`src/TraktPlugin.php:566`), `phlix-plugin-lastfm`. |
+| `"library-type"` | `Phlix\Media\Library\LibraryTypeInterface` | host-internal — its only implementer today is the server's own `MusicLibraryType`; there is no plugin registration path. |
+| `"tuner"` | `Phlix\LiveTv\Tuners\TunerDriverInterface` | host-internal — the `Iptv`/`Dvbt`/`HdHomeRun` drivers all live inside `phlix-server`; no plugin path. |
+| `"arr-integration"` | `Phlix\Shared\Arr\ArrClientInterface` (shared client-library vocabulary, not a registration contract) | none — the server wires `Phlix\Shared\Arr\RadarrClient` internally (`src/Server/Arr/CustomFormatSyncer.php`); nothing keys off the type. |
+| `"notifier"`, `"transcoder-hook"`, `"analytics-sink"` | no host interface exists for these today | none — declaring one is schema-legal, and the plugin then rides only the generic `LifecycleInterface` + `events` path. No estate plugin uses these three types yet. |
+
+Every type still requires `Phlix\Shared\Plugin\LifecycleInterface` (`PluginLoader.php:426` throws without it), and `Phlix\Shared\Plugin\ConfigurableInterface` whenever the manifest ships `settings`. One typed loader arm has no enum member of its own: an entry implementing `Phlix\Media\Metadata\Writer\MetadataWriterInterface` is registered into `Phlix\Media\Metadata\Writer\MetadataWriterRegistry` (`PluginLoader.php:548`/`:549`) — a metadata *writer* fork declares `"type": "metadata-provider"` and adds that interface. Enable/disable is a leak-free cycle: the loader's disable path drops the metadata, subtitle, and writer registrations.
+
 ## Instructions
 
 1. **Read `plugin.json` before editing.** Note current `version`, `entry`, and the `settings` keys. Verify it parses with the `php -r` JSON check above. Verify before proceeding to the next step.

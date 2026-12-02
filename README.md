@@ -90,6 +90,16 @@ tours the contracts.
 > README disagree, trust this README and the code; the correction
 > lives with the guide's own repo (`detain/phlix-docs`).
 
+## Manifest type
+
+This template declares `"type": "metadata-provider"` in `plugin.json`. The
+value is validated and persisted by the host but never branches registration:
+the interfaces the entry class implements decide what gets wired. The
+plugin-manifest skill's **Type→contract map** section
+([`.claude/skills/plugin-manifest/SKILL.md`](.claude/skills/plugin-manifest/SKILL.md))
+maps all eleven schema types to their required interfaces and host registries,
+with `phlix-server` line numbers as of 2026-12-01.
+
 ## Install
 
 The plugin is unsigned by design (`signature: null`) — the host logs a
