@@ -186,6 +186,10 @@ final class HelloMetadataProviderTest extends TestCase
     {
         $provider = new HelloMetadataProvider();
 
+        // The absorb path is deliberate: the error_log operator signal must
+        // fire (PHPUnit's strict output policy pins it as expected output).
+        $this->expectOutputRegex('/^example: unusable greeting setting \(type=.+\) — keeping previous value$/m');
+
         $provider->configure(['api_key' => 'not-a-greeting', 'timeout' => 5]);
 
         $this->assertSame(['title' => 'Hello, World'], $provider->getDetails('hello'));
@@ -226,6 +230,10 @@ final class HelloMetadataProviderTest extends TestCase
     {
         $provider = new HelloMetadataProvider();
 
+        // Every unusable value must emit the error_log operator signal;
+        // asserting it keeps the output expected under strict output policy.
+        $this->expectOutputRegex('/^example: unusable greeting setting \(type=.+\) — keeping previous value$/m');
+
         $provider->configure($settings);
 
         $this->assertSame(['title' => 'Hello, World'], $provider->getDetails('hello'));
@@ -243,6 +251,10 @@ final class HelloMetadataProviderTest extends TestCase
     {
         $provider = new HelloMetadataProvider();
         $provider->configure(['greeting' => 'Bonjour, Monde']);
+
+        // The first (valid) configure must stay silent; this unusable one
+        // emits the operator signal, asserted to keep strict output clean.
+        $this->expectOutputRegex('/^example: unusable greeting setting \(type=.+\) — keeping previous value$/m');
 
         $provider->configure($settings);
 

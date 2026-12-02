@@ -1,9 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Estate test-configuration strictness (S-example-25): the root attributes below
+  mirror the server/hub shape — the suite fails on risky tests, on PHPUnit
+  warnings, and on stray test output, runs in randomized order, and always names
+  its deprecations/warnings/errors/skips instead of only counting them.
+  Keep the bootstrap/colors/cacheDirectory and the coverage+cobertura report:
+  .github/workflows/test.yml's Codacy upload consumes ./coverage.xml.
+-->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="tests/bootstrap.php"
          colors="true"
-         cacheDirectory=".phpunit.cache">
+         cacheDirectory=".phpunit.cache"
+         executionOrder="random"
+         failOnRisky="true"
+         failOnWarning="true"
+         beStrictAboutOutputDuringTests="true"
+         displayDetailsOnTestsThatTriggerDeprecations="true"
+         displayDetailsOnTestsThatTriggerWarnings="true"
+         displayDetailsOnTestsThatTriggerErrors="true"
+         displayDetailsOnSkippedTests="true">
     <testsuites>
         <testsuite name="Unit">
             <directory>tests</directory>
