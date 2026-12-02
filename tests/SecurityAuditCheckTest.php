@@ -316,6 +316,57 @@ final class SecurityAuditCheckTest extends TestCase
         );
     }
 
+    /**
+     * S-example-15 (phlix-example-031) — fixture conviction of the
+     * functionBody() walker this family leans on. Braced string
+     * interpolation opens as ARRAY tokens (`{$…}` = T_CURLY_OPEN,
+     * `${…}` = T_DOLLAR_OPEN_CURLY_BRACES) but each is closed by a plain
+     * single-char '}' token; a walker that counts only literal '{' toward
+     * the depth lets the FIRST interpolation closer balance the function's
+     * own opening brace, so the slice silently ends mid-body. Nothing in
+     * today's corpus interpolates, which is exactly why this needed a
+     * fixture: the truncation is latent, and a future spawn-body that does
+     * interpolate would hand the substring assertions above a shortened
+     * $body without any of them going red for the right reason. Both arms
+     * are convicted, each against a tail marker that only a FULL body
+     * carries.
+     */
+    public function testTheFunctionBodyHelperKeepsTheFullBodyAcrossBracedInterpolation(): void
+    {
+        $source = <<<'PHP'
+<?php
+
+function curly_guarded(): string
+{
+    $name = 'world';
+    $greeting = "hello {$name} and {$name['x']}";
+    return $greeting;
+}
+
+function dollar_guarded(): string
+{
+    $suffix = 'tail';
+    return "mark-${suffix} after-dollar-closer";
+}
+PHP;
+
+        $curly = $this->functionBody($source, 'curly_guarded');
+        self::assertStringContainsString(
+            'return $greeting;',
+            $curly,
+            'A body containing "{$…}" interpolation must yield the FULL body — the walker '
+            . 'truncated at the interpolation closer instead of the function closer.',
+        );
+
+        $dollar = $this->functionBody($source, 'dollar_guarded');
+        self::assertStringContainsString(
+            'after-dollar-closer";',
+            $dollar,
+            'A body containing "${…}" interpolation must yield the FULL body — the walker '
+            . 'truncated at the dollar-brace closer instead of the function closer.',
+        );
+    }
+
     public function testFloorsMatchTheScript(): void
     {
         $source = (string) file_get_contents(self::SCRIPT);
@@ -922,9 +973,14 @@ final class SecurityAuditCheckTest extends TestCase
     /**
      * The body of a declared function, comments removed, located by walking
      * `token_get_all()` so braces inside comments or strings cannot shift the
-     * slice. Fails loudly when the function is absent — a renamed or deleted
-     * spawn function must redden the suite, never make the spawn-site law
-     * silently vacuous.
+     * slice. Braced string interpolation counts toward the depth on both of
+     * its opening arms: `{$…}` arrives as T_CURLY_OPEN and `${…}` as
+     * T_DOLLAR_OPEN_CURLY_BRACES, and each is closed by a plain single-char
+     * `}` token — counting only literal `'{'` let the first interpolation
+     * closer end the body early (phlix-example-031), silently truncating
+     * every substring assertion that consumes this helper. Fails loudly when
+     * the function is absent — a renamed or deleted spawn function must
+     * redden the suite, never make the spawn-site law silently vacuous.
      */
     private function functionBody(string $source, string $functionName): string
     {
@@ -963,6 +1019,20 @@ final class SecurityAuditCheckTest extends TestCase
                 if (is_array($token)) {
                     if ($started && $token[0] !== T_COMMENT && $token[0] !== T_DOC_COMMENT) {
                         $body .= $token[1];
+
+                        // The interpolation openers below are array tokens,
+                        // but the brace that CLOSES each of them is a plain
+                        // '}' single-char token counted by the depth test
+                        // further down. Increment here too (and only here —
+                        // an interpolation cannot exist outside a started
+                        // body) or the first '}' of "{$x}" would balance the
+                        // function's own '{' and the slice would end early.
+                        if (
+                            $token[0] === T_CURLY_OPEN
+                            || $token[0] === T_DOLLAR_OPEN_CURLY_BRACES
+                        ) {
+                            $depth++;
+                        }
                     }
 
                     continue;
