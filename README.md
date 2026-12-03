@@ -541,7 +541,7 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    above — do not improvise key handling.
 5. Replace the tests in **`tests/`** to match — but **keep**
    `tests/SecurityAuditCheckTest.php`, `scripts/security-audit-check.php`
-   and the `composer-audit` job in `.github/workflows/test.yml`. That
+   and the `composer-audit` job in `.github/workflows/test.yml`. Those
    three are the estate's whole-lock audit gate, and the guard test
    reddens your build if you neuter it. Two fork chores ride with it:
    - Re-measure your own `composer.lock` and re-pin **both** floors in
