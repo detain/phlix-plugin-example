@@ -159,7 +159,7 @@ final class ManifestContractTest extends TestCase
      * class actually subscribes through `subscribedEvents()`.
      *
      * The README states the law this pin encodes: the `events` list is
-     * validation metadata the host fail-fast checks, while
+     * validation metadata the host's fail-fast check validates, while
      * `subscribedEvents()` is what really subscribes listeners. For the
      * reference plugin both sides are the empty set, so the pin is a
      * tripwire aimed at the fork: declare an alias without subscribing

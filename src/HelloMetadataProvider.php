@@ -19,7 +19,7 @@ use Psr\Container\ContainerInterface;
 /**
  * Reference metadata-provider plugin for Phlix.
  *
- * The smallest plugin that demonstrates the wiring a real host actually
+ * The smallest plugin that demonstrates the wiring a real host
  * consults. The class implements the three shared contracts published
  * in `detain/phlix-shared` that matter to a metadata provider:
  *
@@ -43,8 +43,8 @@ use Psr\Container\ContainerInterface;
  * settings, runs {@see self::onEnable()}, and — because the instance is
  * `instanceof MetadataSourceInterface` — registers it into the metadata
  * `SourceRegistry` (`Phlix\Media\Metadata\Resolution\SourceRegistry`).
- * A plugin that omits the source interface enables cleanly but is never
- * consulted by the pipeline.
+ * A plugin that omits the source interface installs and enables but is
+ * never consulted.
  *
  * ## lookup() is didactic — the host never calls it
  *
@@ -54,7 +54,8 @@ use Psr\Container\ContainerInterface;
  * above — {@see self::getDetails()} literally routes the fixture id
  * through this helper. Forkers replace the triad bodies with real
  * metadata lookups against TMDB, TVDB, Fanart.tv, or any other source;
- * a fork that replaces only `lookup()` enables and does nothing forever.
+ * a fork that replaces only `lookup()` installs and enables but is
+ * never consulted.
  *
  * ## Lifecycle notes
  *
@@ -151,7 +152,7 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      * from the admin Plugins panel) is what is delivered. A missing key,
      * a non-string, or an empty string leaves the current greeting
      * untouched: the manifest already declares
-     * `type: string`, so this is the parse-at-the-boundary belt — absorb
+     * `type: string`, so this is the parse-at-the-boundary guard — absorb
      * what is usable, keep the last good value otherwise, and never
      * abort enabling over operator-config noise. The fail-soft stays,
      * but the drop is not silent: an unusable value emits one

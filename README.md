@@ -3,10 +3,11 @@
 [![tests](https://github.com/detain/phlix-plugin-example/actions/workflows/test.yml/badge.svg)](https://github.com/detain/phlix-plugin-example/actions/workflows/test.yml)
 
 > Reference **metadata-provider** plugin for [Phlix](https://github.com/detain/phlix-server)
-> — the smallest plugin that demonstrates the wiring a real host consults.
+> — the smallest plugin that demonstrates the wiring a real host
+> (the running `phlix-server` instance) consults.
 
 This repo is the canonical hello-world template for Phlix plugin
-authors. It does almost nothing on purpose — but it is armed exactly
+authors. It does almost nothing on purpose — but it is wired exactly
 like a real plugin:
 
 - it implements the three shared contracts a metadata provider is
@@ -50,13 +51,13 @@ The host drives this plugin through three contracts, all implemented:
   (`sourceName()`, `supportedMediaTypes()`, `search()`,
   `getDetails()`, `getImages()`). `PluginLoader::enable()` registers
   an entry instance into the metadata `SourceRegistry` **only** when
-  it is `instanceof` that interface — a clone that drops it enables
-  cleanly and does nothing forever.
+  it is `instanceof` that interface — a clone that drops it installs
+  and enables but is never consulted.
 
 Through the triad, the reference source is `example`
 (`sourceName()`, the slug an admin adds to a
-`metadata.provider_priority` list), registered for `movie` items
-(`supportedMediaTypes()`), and:
+`metadata.provider_priority` list), it is registered for `movie`
+items (`supportedMediaTypes()`), and its methods answer as follows:
 
 - `search('hello')` returns `[['id' => 'hello', 'title' => 'Hello, World']]`
   — the fixture, best-match first; any other query returns `[]`.
@@ -68,14 +69,15 @@ Through the triad, the reference source is `example`
 
 > **`lookup()` is a didactic method: the host never calls it.** There
 > is no plugin-entry `lookup()` call site anywhere in
-> `phlix-server/src`. It is the shape this template predates, kept as
-> the fixture helper `getDetails()` delegates to — calling
+> `phlix-server/src`. It is the shape this template shipped before the
+> triad wiring landed, kept as the fixture helper
+> `getDetails()` delegates to — calling
 > `lookup('/test/hello.mkv')` returns `['title' => 'Hello, World']`
 > (any other path `[]`), but the live path into that code is the triad
 > above. Forkers replace the triad bodies, not `lookup()` alone.
 
 The live metadata plugins (e.g.
-`phlix-plugin-omdb`) show the production arms of the same trio; the
+`phlix-plugin-omdb`) show the production arms of the same triad; the
 [developer guide](https://github.com/detain/phlix-docs/blob/master/docs/plugins/developer-guide.md)
 tours the contracts.
 
@@ -92,7 +94,7 @@ tours the contracts.
 > 404s; this repo's only branch is `master`, so use the `master/`
 > form. (4) Its entry-class tour frames `lookup()` as the contract
 > method, a framing that predates the triad: the live path is the
-> trio above and `lookup()` is didactic. Where the guide and this
+> triad above and `lookup()` is didactic. Where the guide and this
 > README disagree, trust this README and the code; the correction
 > lives with the guide's own repo (`detain/phlix-docs`).
 
@@ -123,7 +125,7 @@ Install into a running Phlix server:
 
    What works today:
 
-   - **Local archive (the procedure verified in this fix's walk):**
+   - **Local archive (the procedure verified step by step when this fix landed):**
      from one directory above your checkout, package it (a single
      root directory is flattened automatically):
 
@@ -145,7 +147,8 @@ Install into a running Phlix server:
    - **A remote archive that answers `200` with no redirect** (e.g.
      a self-hosted artifact download ending in `.tar.gz`/`.zip`), or a
      stub `plugin.json` whose `source` names one. Remote, un-pinned
-     sources are refused by the loader's default-deny (SV-S2b):
+     sources are refused by the loader's default-deny (SV-S2b — a
+     review-ledger id for that finding):
      `Refusing to install unverified plugin source …` — unless the
      source matches a catalog entry carrying `ref` + `artifactSha256`
      (this repo is listed in the official
@@ -166,7 +169,8 @@ Install into a running Phlix server:
    carries the vetted-archive-hop cure — on `phlix-server` master
    since 2026-11-05 (`45922861`).** Every
    `https://github.com/OWNER/REPO/archive/…` URL answers `302`, and
-   the R20-02 SSRF gate still refuses redirects before extraction —
+   the R20-02 SSRF gate (a review-ledger id) still refuses redirects
+   before extraction —
    with exactly one vetted exception, checked as a pure header
    predicate (`vettedGitHubArtifactRedirect`) ahead of the refusal: a
    single 3xx whose lone `Location` names
@@ -280,7 +284,7 @@ improvisation:
   your public archive and is the bytes the installer fetches; a
   `default` carrying a real key leaks it to every clone. Declare the
   key with `"secret": true` and `"default": null` — `required: true`
-  is still fine, the host null-fills (see the Note in **Fork as a
+  is still fine: the host null-fills (see the Note in **Fork as a
   starter** step 2) — exactly the shape
   [`phlix-plugin-omdb`](https://github.com/detain/phlix-plugin-omdb)
   uses for its `api_key`.
@@ -308,18 +312,19 @@ improvisation:
 ## Outbound calls
 
 `HelloMetadataProvider` never touches the network; your replacement
-probably will. The estate posture to copy — demonstrated by the live
-metadata plugins, not by this demo:
+probably will. The estate posture to copy (the *estate*: Phlix's family of official
+`detain/phlix-plugin-*` repos) — demonstrated by the live metadata
+plugins, not by this demo:
 
 - **https, with no runtime exception.** The installer is HTTPS-only
   (SV-S2b — see **Install** above); mirroring that gate in your own
   calls costs nothing: pin an `https://` base URL as a constant
   (`OmdbApi::API_BASE`).
-- **Explicit timeout, TLS verification on.** Use the HTTP client the
+- **Explicit timeout, TLS verification enabled.** Use the HTTP client the
   host runtime already carries — `Workerman\Http\Client`, constructed
   with `'timeout' => …` (`OmdbApi::HTTP_TIMEOUT_SEC` flows through as
   exactly that option) — and never *silently* disable certificate
-  verification. `phlix-plugin-omdb` defaults verification ON and
+  verification. `phlix-plugin-omdb` defaults verification enabled and
   exposes `use_ssl_verification` as a deliberate advanced opt-out
   that logs a warning once when disabled; its HTTPS-only gate holds
   on every transport, including its bounded cURL backstop, either
@@ -328,7 +333,7 @@ metadata plugins, not by this demo:
   process your plugin shares with the host.
 - **Bound your own retries.** `OmdbApi::enforceRateLimit()` shows a
   plugin staying inside its upstream's contract; retry storms are
-  the plugin's problem, not the provider's fault budget.
+  the plugin's problem, not the provider's burden.
 - **Honour `Retry-After` on 429 — with bounds both ways.**
   `phlix-plugin-anilist`'s `HttpClient` obeys the header but raises
   short values to a floor (`MIN_RETRY_AFTER_SEC = 1.0` — a 429 that
@@ -494,8 +499,8 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    the *running* server: a plugin compiled against a recent shared may
    only claim an older floor if the server-side seams it calls were
    actually shipped there. The `events` aliases you may declare there
-   are **validation metadata**: the host fail-fast checks each against
-   `Phlix\Shared\Plugin\EventNameMap`'s real families
+   are **validation metadata**: the host's fail-fast check validates
+   each alias against `Phlix\Shared\Plugin\EventNameMap`'s real families
    (`phlix.playback.*`, `phlix.library.*`, `phlix.user.*` — there is
    no `phlix.auth.*` family); what actually subscribes your listeners
    is your entry class's `subscribedEvents()`. The manifest schema is
@@ -526,7 +531,8 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    `ConfigurableInterface`) — keep the interfaces and replace their
    bodies with real upstream calls. The didactic `lookup()` helper is
    the one piece you may drop: the host never calls it, so a fork
-   that keeps only that shape enables and does nothing. Edit the
+   that keeps only that shape installs and enables but is never
+   consulted. Edit the
    `SOURCE_NAME` constant (`'example'`) alongside any class rename:
    `sourceName()` returns it, and it is the slug the host keys your
    source on in `metadata.provider_priority`. If the new class needs
@@ -536,7 +542,7 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
 5. Replace the tests in **`tests/`** to match — but **keep**
    `tests/SecurityAuditCheckTest.php`, `scripts/security-audit-check.php`
    and the `composer-audit` job in `.github/workflows/test.yml`. That
-   trio is the estate's whole-lock audit gate, and the guard test
+   three are the estate's whole-lock audit gate, and the guard test
    reddens your build if you neuter it. Two fork chores ride with it:
    - Re-measure your own `composer.lock` and re-pin **both** floors in
      `scripts/security-audit-check.php` (`MIN_AUDITED_PACKAGES` and
