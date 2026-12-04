@@ -80,6 +80,68 @@ entries (estate precedent).
   aliases (not class-strings), and the fork's audit-floor and
   `@copyright` chores. `CLAUDE.md` lists what `.claude/` tracks.
 
+### Changed — 2026-12 fold batch: audit-gate corpus currency, `tests/` inside both static gates
+
+- docs(audit-gate): re-measure the corpus docblocks against the final lock — 32 packages (5 require + 27 require-dev), dated 2026-12-02; the guard-test restatement follows in the same shape (S-example-13).
+- tests/ now sits inside both static gates: phpstan.neon analyses tests/ at level 9 and the bare `vendor/bin/phpcs` surface scans tests/ under PSR-12 with tests-scoped relaxations for the house snake_case test naming and co-located in-file doubles (phlix-shared's classified split-ruleset doctrine, folded into one surface because CI runs a single bare phpcs invocation); test fixups: the void lifecycle hooks prove the language-enforced void return instead of capturing it to assertNull, and the manifest pins narrow each JSON level and bind subscribedEvents() through the lifecycle contract rather than an untyped dynamic instantiation.
+
+### Fixed — changelog currency: same-day supersession notes and an ID legend
+
+- Correction to the 2026-11-06 entry below ("Fixed — scaffold documentation
+  truth and dead-stub removal", `5144e96`): its statement that a
+  `plugin.json` override "is persisted but never delivered" was accurate as
+  authored (16:24) but was superseded two hours later the same day by the
+  "Changed — reference class wired through the real host contracts" entry
+  (`1ecc821`, 18:36), which wires the class through
+  `Phlix\Shared\Plugin\ConfigurableInterface` so `configure()` does deliver
+  the persisted `greeting` — behaviour the `configure()` absorb-rule tests
+  pin. The entry is kept verbatim as history and superseded by this note,
+  the same shape as the 2026-11-11 correction to the 2026-10-30 guide-pin
+  entry.
+- Strike-context on the closing paragraph of the 2026-10-29 install-recipe
+  entry (`99906be`): "the `greeting`/`lookup()` limitations are the
+  template's known majors (M1/M2 in the review queue)". M1 (settings
+  persisted but never reaching the instance) was resolved by the 2026-11-06
+  wiring above — `configure()` is now the live delivery seam. M2 (the host
+  never calls `lookup()`) was never a defect: `lookup()` stays the didactic
+  fixture helper `getDetails()` delegates to, exactly as the 2026-11-06
+  entry documents. Neither limitation is open; the paragraph stands as
+  history.
+- Legend of the ID forms cited across the dated entries: `W-min36`–`W-min39`
+  are the numbered batches of the 2026-10-30 example minors campaign;
+  `M-EXAMPLE-NN` is the example review-queue finding-ID space, spanning
+  severities (cited both inside the minors batches and as the
+  `M-EXAMPLE-07` majors entry heading); `S440EXAMPLEGUARDW3Q5` is the
+  estate S440 guard-hardening lane token, carried as `LANE_TOKEN` in
+  `tests/SecurityAuditCheckTest.php` with its own pin; "reconciler
+  true-miss" names the 2026-10-30 class in which a queue `cured-by:`
+  attribution (`99906be`) proved adjacent-only — the guidance was verified
+  absent at the tip and content-fixed in that same section rather than
+  accepted on the ledger claim.
+- Forward heading policy: dated `Unreleased — DATE` bodies fold under one
+  `## Unreleased` heading with dated sub-lines; nothing existing is ever
+  removed (the verbatim-history law at the head of this file). Four
+  `## Unreleased` headings exist at the time of writing.
+
+### Changed — 2026-11-19 dependency roll `b2f8710` (recorded for currency)
+
+- `b2f8710` ("updated libs", 2026-11-19) touched `composer.lock` only:
+  `phpunit/phpunit` 12.5.44 → 12.5.45 (`47d052b5` → `ca97be29`) and
+  `phpstan/phpstan` 2.3.5 → 2.3.7 (`645a1bd6` → `90c91c24`).
+  `composer.json` untouched, lock `content-hash` unchanged, package count
+  unchanged — still 32 locked packages (5 require + 27 require-dev), audit
+  clean. The 2026-11-11 "Dependency upgrade" entry above carried no line
+  for this roll; its certified-against figures `12.5.44` / `2.3.5` are
+  superseded — suite and gates stand certified against `12.5.45` / `2.3.7`.
+  Re-derived from the committed lock after the 2026-12-02
+  `detain/phlix-shared` pin advance (`ee1b90d`, `v0.54.0` → `v0.59.0`): the
+  tooling figures and the 32 (5 + 27) count are unmoved by it; the
+  companion corpus-docblock restatement is recorded in its own entry.
+- Forward policy for roll commits: future dependency rolls adopt a
+  `chore(deps):` subject (`ee1b90d` already follows it), retiring the bare
+  "updated libs" form of `b2f8710` so each lock move greps to one named
+  family.
+
 ## Unreleased — 2026-11-06
 
 ### Fixed — scaffold documentation truth and dead-stub removal
