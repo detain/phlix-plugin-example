@@ -10,7 +10,7 @@ paths:
 ---
 # Fork as Starter
 
-Turn this reference repo into a fresh `phlix-plugin-<slug>` package. Six files carry the old identity (`composer.json`, `plugin.json`, `src/HelloMetadataProvider.php`, `tests/HelloMetadataProviderTest.php`, `tests/ManifestContractTest.php`, `README.md`), the `Phlix\PluginExample\Tests` namespace also heads `tests/SecurityAuditCheckTest.php`, and two values are this repo's own: the `SOURCE_NAME` slug (`'example'`) and the `@copyright` line `scripts/add-headers.php` stamps. Every rename must stay consistent or the autoloader and PHPUnit break. `tests/bootstrap.php` needs no change — it only requires `vendor/autoload.php`.
+Turn this reference repo into a fresh `phlix-plugin-<slug>` package. Six files carry the old identity (`composer.json`, `plugin.json`, `src/HelloMetadataProvider.php`, `tests/HelloMetadataProviderTest.php`, `tests/ManifestContractTest.php`, `README.md`), the `Phlix\PluginExample\Tests` namespace also heads `tests/SecurityAuditCheckTest.php`, and two values are this repo's own: the `SOURCE_NAME` slug (`'example'`) and the `@copyright` line `scripts/add-headers.php` stamps. Every rename must stay consistent or the autoloader and PHPUnit break. `tests/bootstrap.php` needs no change — it only requires `vendor/autoload.php`. The agent-doc trees — `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, and both skill trees (`.claude/skills/`, `.opencode/skills/`) — carry the old identity too, and Steps 1–7 never reach them: Step 8 does.
 
 ## Critical
 
@@ -19,6 +19,7 @@ Turn this reference repo into a fresh `phlix-plugin-<slug>` package. Six files c
 - Reset `plugin.json` `version` to `"0.1.0"` — you are starting a new package, not continuing this one. Never carry over `0.1.0`→higher history.
 - Keep `composer.json` `require` (`php`, `psr/container`, and `detain/phlix-shared` at the constraint already pinned there) intact — the new plugin needs the same shared contracts. Keep the `repositories` VCS entry for `detain/phlix-shared` while that package is fetched from GitHub; drop or replace it only once you resolve it from Packagist or your own source.
 - Do the work on a branch off `master`, one concern per PR (per CLAUDE.md). Never commit the rename half-done.
+- **The inherited agent docs are part of the rename.** `AGENTS.md`, `CLAUDE.md`, `.claude/rules/*.md` and both skill trees ship this template's name, class and namespace, so a fork that stops at Step 7 ships an agent guide describing someone else's plugin. Rewrite them (Step 8). Never satisfy an identity check by deleting those trees wholesale, and never rewrite `CHANGELOG.md` — history names the template it was written about.
 
 ## Instructions
 
@@ -185,8 +186,38 @@ vendor/bin/phpunit
 ```
 Verify: phpunit reports OK with 0 failures. If `vendor/` is absent, run `composer install` first.
 
-### Step 7 — README + repo metadata
-Replace `phlix-plugin-example` / `HelloMetadataProvider` / `PluginExample` / the `example` source slug references in `README.md`. Verify: `grep -Rn "PluginExample\|phlix-plugin-example\|HelloMetadataProvider" . --include='*.php' --include='*.json' --include='*.md' --exclude-dir=vendor` is empty.
+### Step 7 — README + repo metadata (shipped code and manifests only)
+Replace `phlix-plugin-example` / `HelloMetadataProvider` / `PluginExample` / the `example` source slug references in `README.md`, plus the shipped-code leftovers Steps 1–5 do not name: the `src/`/`tests/` file-map keys and the summary line in `scripts/add-headers.php`, and the `@package Phlix\PluginExample` and `{@see \Phlix\PluginExample\Tests\…}` docblocks in `scripts/security-audit-check.php`.
+
+Verify against a **named list** of the shipped surfaces:
+
+```bash
+grep -Rn "PluginExample\|phlix-plugin-example\|HelloMetadataProvider" \
+  composer.json plugin.json src tests scripts README.md
+```
+
+Empty output means the rename is complete across the code that ships, both manifests and the README. Do not verify with a repo-wide `--include='*.md'` sweep: that sweep also reads `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.opencode/` and `CHANGELOG.md`, which still name the template at this point in the ritual (Step 8) or name it forever (the changelog), so it can only be made to pass by deleting documentation.
+
+### Step 8 — Rewrite the agent-doc identity
+Everything renamed so far is what a *human* reads. What an *agent* reads first still describes this template: `AGENTS.md`, `CLAUDE.md`, `.claude/rules/*.md`, `.claude/skills/**/SKILL.md` and `.opencode/skills/**/SKILL.md` each carry `phlix-plugin-example`, `HelloMetadataProvider` or `Phlix\PluginExample` (among them `.claude/skills/phpunit-test/SKILL.md`, `.claude/rules/testing-patterns.md` and this skill's own text). Stop here and your fork ships an agent guide with the wrong package name, the wrong `plugin.json` version, the wrong audit floors and the wrong test counts — and any automation that trusts those docs acts on the lie.
+
+Rewrite with the Step 1 tokens:
+
+- **`AGENTS.md` and `CLAUDE.md`** — the title, the `Phlix\Plugin<NsSuffix>\` namespace, the entry-class and test-file names, the `plugin.json` version and settings, the `vendor/bin/phpunit --filter` examples, the `MIN_AUDITED_*` floors you re-pinned in Step 5, and the remote URL. Where a restated number is now wrong (the per-file test counts, the pin counts), correct it or delete the count: a doc asserting a stale number is worse than one that states none.
+- **`.claude/rules/*.md`** — the class and namespace references in the lifecycle, testing and security-audit rules.
+- **Both skill trees** — `.claude/skills/` and `.opencode/skills/`. They are not identical mirrors; handle whichever files exist in each. The project skills that teach this repo's shape (`metadata-provider-class`, `plugin-manifest`, `phpunit-test`) need the rename. `fork-as-starter` describes *this repo as a template*: keep it only if your fork is itself meant to be forked, and then rewrite it to your own identity — otherwise delete it from both trees.
+
+Verify against the named agent-doc surfaces:
+
+```bash
+grep -Rn "PluginExample\|phlix-plugin-example\|HelloMetadataProvider" \
+  AGENTS.md CLAUDE.md .claude/rules .claude/skills .opencode/skills
+```
+
+Empty output means the fork no longer claims to be the example. Two ways to get an empty grep are both wrong:
+
+- **Deleting the trees to silence the check.** `git rm -r .claude/rules .claude/skills` passes the grep and leaves the fork with no agent guidance at all. If you truly want no agent context, remove it as its own deliberate commit that says so — never as a way to make a verification go green.
+- **Rewriting `CHANGELOG.md` or any other history.** Those lines record what the template shipped. They are outside both named lists on purpose.
 
 ## Examples
 
@@ -200,8 +231,9 @@ Replace `phlix-plugin-example` / `HelloMetadataProvider` / `PluginExample` / the
 5. `git mv` the test file under `tests/` to match; namespace `Phlix\PluginTmdb\Tests`; repoint `ManifestContractTest` at `TmdbMetadataProvider` and rewrite its greeting-mirror pin to the fork's `api_key` (or drop it — a null-default secret has no mirrored constant to assert); rename `SecurityAuditCheckTest`'s namespace only.
 6. Re-pin both audit floors (script + guard test) from the new lock; re-parameterize the `@copyright` line in `scripts/add-headers.php`.
 7. `composer dump-autoload && vendor/bin/phpunit`.
+8. README + the `scripts/` identity leftovers (Step 7 above), then the agent docs (Step 8 above): `AGENTS.md`, `CLAUDE.md`, `.claude/rules/*` and both skill trees renamed — `fork-as-starter` deleted from both, since a TMDB provider is not a template — and `CHANGELOG.md` left alone.
 
-**Result:** `vendor/bin/phpunit` → `OK`; `grep -Rn PluginExample . --exclude-dir=vendor` empty. New `phlix-plugin-tmdb` package on a branch off `master`, ready for real `search()`/`getDetails()` work.
+**Result:** `vendor/bin/phpunit` → `OK`; both named-list greps empty (Step 7 over shipped code + manifests + README, Step 8 over the agent docs). New `phlix-plugin-tmdb` package on a branch off `master`, ready for real `search()`/`getDetails()` work.
 
 ## Common Issues
 
@@ -212,4 +244,5 @@ Replace `phlix-plugin-example` / `HelloMetadataProvider` / `PluginExample` / the
 - **`No tests executed`** → test file class is not `final class <NewClass>Test extends TestCase` or its namespace doesn't match `autoload-dev`. Confirm `Phlix\Plugin<NsSuffix>\Tests` in both `composer.json` and the test file.
 - **phpunit passes but the host can't load the plugin** → `plugin.json` `entry` FQCN doesn't match the real class, or `name` lacks the `phlix-plugin-` prefix. Re-check Step 2 against the class file from Step 3.
 - **`The "detain/phlix-shared" ... could not be found`** on `composer install` → you removed the `repositories` VCS entry. Restore `{ "type": "vcs", "url": "https://github.com/detain/phlix-shared.git" }` in `composer.json`.
-- **Leftover identity** → run the Step 7 grep; any hit in `*.php`/`*.json`/`*.md` (outside `vendor/`) means a rename was missed.
+- **Leftover identity** → run the Step 7 named-list grep over `composer.json plugin.json src tests scripts README.md`; any hit is a missed rename. Do not widen it to `.` with `--include='*.md'` — that sweep reads the agent docs (Step 8) and `CHANGELOG.md` too, so it is unsatisfiable by construction.
+- **The fork's `AGENTS.md`/`CLAUDE.md` still describe `HelloMetadataProvider`** (wrong version, wrong `MIN_AUDITED_*` floors, wrong test counts) → you stopped at Step 7. Run the Step 8 rewrite and verify with its named-list grep over `AGENTS.md CLAUDE.md .claude/rules .claude/skills .opencode/skills`; rewrite those docs rather than deleting them to silence the grep.
