@@ -32,7 +32,7 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
    /**
     * <One-line summary of the new provider>.
     *
-    * @copyright 2026 Joe Huss <detain@interserver.net>
+    * @copyright <year> <Your Name> <you@example.com>
     * @license   MIT
     */
 
