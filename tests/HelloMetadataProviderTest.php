@@ -150,11 +150,13 @@ final class HelloMetadataProviderTest extends TestCase
     public function test_readme_in_process_demo_holds(): void
     {
         // Mirrors the README "Use" snippet line for line: the host's
-        // settings channel, then the production entry point, then the
-        // didactic helper. If this test changes, the README must too.
+        // settings channel, then the two triad calls the demo echoes,
+        // then the didactic helper. If this test changes, the README
+        // must too.
         $provider = new HelloMetadataProvider();
         $provider->configure(['greeting' => 'Bonjour, Monde']);
 
+        $this->assertSame([['id' => 'hello', 'title' => 'Bonjour, Monde']], $provider->search('hello'));
         $this->assertSame(['title' => 'Bonjour, Monde'], $provider->getDetails('hello'));
         // Exemption from the FIXTURE_PATH rule: the README snippet prints the raw path,
         // and this test mirrors it verbatim.

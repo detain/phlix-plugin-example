@@ -4,12 +4,74 @@ All notable changes to `phlix-plugin-example` are documented here.
 Historical entries are kept verbatim; corrections fold in as new
 entries (estate precedent).
 
+Style law for entries written from 2026-12-23: one behavior-fact per
+bullet, prose wrapped at ~72 columns, and a commit cited in one short
+form throughout (7 hex digits, e.g. `99906be`). Dated bodies fold
+under the single `## Unreleased` heading with dated sub-lines;
+nothing existing is ever removed.
+
+## Unreleased
+
+### 2026-12-23 — prose micro-fix bundle (phlix-plugin-example::S-example-022)
+
+- README: the loader's "ONLY channel" quote now appears once, under
+  **What it does → Settings delivery**; the **Settings & secrets**
+  bullet cross-references it instead of restating it, so an upstream
+  loader-comment change is a one-line edit in this file.
+- README: the in-process demo echoes each call's payload as JSON, so a
+  successful run prints four lines instead of staying silent.
+  `test_readme_in_process_demo_holds()` mirrors the added `search()`
+  echo line for line, as it already did for the rest of the block.
+- README: the **Requirements** entry no longer calls `composer.json`
+  the only declared source of the PHP floor — the CI matrix declares
+  it too, and the reworded sentence names both.
+- Docs spelling swept to the American house precedent (labelled →
+  labeled, analysed → analyzed, behaviour → behavior, sanitised →
+  sanitized, normalise → normalize, pluralise → pluralize): README,
+  AGENTS.md, CONTRIBUTING.md,
+  `.claude/rules/security-audit.md`,
+  `.claude/skills/plugin-manifest/SKILL.md`, and the live
+  `Unreleased` blocks of this file. `CLAUDE.md` carried no prose
+  spelling to sweep.
+- Code identifiers and literal commands keep their upstream spelling
+  and are untouched: `SettingsMasker::normaliseTier`,
+  `normaliseAdvisoryMap()` in `scripts/security-audit-check.php`, and
+  the `phpstan analyse` subcommand named in the guides.
+- `composer.json`: the description now reads "A hello-world metadata
+  provider", unifying the fixture name's casing with the README's
+  "hello-world template" while keeping the estate's capitalized
+  sentence-opening form for a package description.
+- `AGENTS.md` and `CLAUDE.md`: the stated suite total follows the
+  demo-pin addition — 87 cases, 300 assertions (was 299).
+- CHANGELOG: the four unwrapped bullets in the live
+  `Unreleased — 2026-11-11` block are split one-fact-per-bullet and
+  wrapped to the new style law.
+- Typographic corrections to shipped text, with no recorded fact
+  changed: the two `99906be1` cites in the 2026-10-30 block now read
+  `99906be` (the form used everywhere else), and the line break that
+  split "first-class" inside the 2026-10-29 install-recipe entry is
+  unwrapped.
+
 ## Unreleased — 2026-11-11
 
 ### Changed
 
-- Dependency upgrade: `phpunit/phpunit` `^10.0` -> `^12.5` (12.5.44; PHPUnit 13 needs PHP 8.4+, so 12.5 is the newest line that keeps the declared `>=8.3` floor), `phpstan/phpstan` 2.3.1 -> 2.3.5, full transitive refresh in `composer.lock`. `detain/phlix-shared` pin untouched. `phpunit.xml` already valid for 12; the one `createMock` without expectations became `createStub`. CI actions bumped: `actions/checkout` v6.1.0 -> v7.0.1 and `shivammathur/setup-php` to the current v2.40.0 (both SHA-pinned). Audit clean (32 locked packages).
-- Audit gate (MAL-17): `scripts/security-audit-check.php` messages no longer print the slash-stem plurals "advisory/ies" / "repository/ies"; they pluralise correctly (1 advisory, 2 advisories). Estate family wave; test mirrors updated in lockstep.
+- Dependency upgrade: `phpunit/phpunit` `^10.0` -> `^12.5` (12.5.44).
+  PHPUnit 13 needs PHP 8.4+, so 12.5 is the newest line that keeps the
+  declared `>=8.3` floor.
+- `phpstan/phpstan` 2.3.1 -> 2.3.5, with a full transitive refresh in
+  `composer.lock`. The `detain/phlix-shared` pin is untouched.
+- `phpunit.xml` was already valid for PHPUnit 12; the one `createMock`
+  without expectations became `createStub`.
+- CI actions bumped: `actions/checkout` v6.1.0 -> v7.0.1 and
+  `shivammathur/setup-php` to the current v2.40.0 (both SHA-pinned).
+- Audit clean (32 locked packages).
+- Audit gate (MAL-17): `scripts/security-audit-check.php` messages no
+  longer print the slash-stem plurals "advisory/ies" /
+  "repository/ies"; they pluralize correctly (1 advisory,
+  2 advisories).
+- The MAL-17 change is an estate family wave; the test mirrors were
+  updated in lockstep.
 
 ### Added — behavioral tests for the host-driven surface
 
@@ -82,8 +144,21 @@ entries (estate precedent).
 
 ### Changed — 2026-12 fold batch: audit-gate corpus currency, `tests/` inside both static gates
 
-- docs(audit-gate): re-measure the corpus docblocks against the final lock — 32 packages (5 require + 27 require-dev), dated 2026-12-02; the guard-test restatement follows in the same shape (S-example-13).
-- tests/ now sits inside both static gates: phpstan.neon analyses tests/ at level 9 and the bare `vendor/bin/phpcs` surface scans tests/ under PSR-12 with tests-scoped relaxations for the house snake_case test naming and co-located in-file doubles (phlix-shared's classified split-ruleset doctrine, folded into one surface because CI runs a single bare phpcs invocation); test fixups: the void lifecycle hooks prove the language-enforced void return instead of capturing it to assertNull, and the manifest pins narrow each JSON level and bind subscribedEvents() through the lifecycle contract rather than an untyped dynamic instantiation.
+- docs(audit-gate): re-measure the corpus docblocks against the final
+  lock — 32 packages (5 require + 27 require-dev), dated 2026-12-02.
+- The guard-test restatement follows in the same shape (S-example-13).
+- `tests/` now sits inside both static gates: `phpstan.neon` analyzes
+  `tests/` at level 9, and the bare `vendor/bin/phpcs` surface scans
+  `tests/` under PSR-12.
+- The phpcs surface carries tests-scoped relaxations for the house
+  snake_case test naming and for co-located in-file doubles.
+- phlix-shared's classified split-ruleset doctrine is folded into one
+  surface here because CI runs a single bare phpcs invocation.
+- Test fixups: the void lifecycle hooks prove the language-enforced
+  void return instead of capturing it to `assertNull`.
+- The manifest pins narrow each JSON level and bind
+  `subscribedEvents()` through the lifecycle contract rather than an
+  untyped dynamic instantiation.
 
 ### Fixed — changelog currency: same-day supersession notes and an ID legend
 
@@ -94,7 +169,7 @@ entries (estate precedent).
   "Changed — reference class wired through the real host contracts" entry
   (`1ecc821`, 18:36), which wires the class through
   `Phlix\Shared\Plugin\ConfigurableInterface` so `configure()` does deliver
-  the persisted `greeting` — behaviour the `configure()` absorb-rule tests
+  the persisted `greeting` — behavior the `configure()` absorb-rule tests
   pin. The entry is kept verbatim as history and superseded by this note,
   the same shape as the 2026-11-11 correction to the 2026-10-30 guide-pin
   entry.
@@ -150,7 +225,7 @@ entries (estate precedent).
   the `detain/phlix-docs` repository (the old `detain/phlix` path 404s) —
   the same URL the README already used. The class docblock and the
   `$greeting` property comment drop the unstable "Phase A.6 / A.7" roadmap
-  lettering and state the shipped behaviour instead: settings reach an
+  lettering and state the shipped behavior instead: settings reach an
   instance only through `Phlix\Shared\Plugin\ConfigurableInterface`, which
   this reference class does not implement, so a `plugin.json` override is
   persisted but never delivered.
@@ -257,7 +332,7 @@ security update). Existing entries unchanged (history-verbatim law).
   under excluded dirs were rewritten) and green on the new
   (M-EXAMPLE-15).
 
-Verified already cured at `99906be1` (README rewrite, ancestry-proved,
+Verified already cured at `99906be` (README rewrite, ancestry-proved,
 no re-fix dispatched): fork step 2 now enumerates
 `phlix_min_server_version` (M-EXAMPLE-02) and states the event-alias
 law — aliases are validation metadata, `subscribedEvents()` binds
@@ -270,7 +345,7 @@ law — aliases are validation metadata, `subscribedEvents()` binds
   requires `^2.0`, so the lock could only ever resolve 2.x — and the
   template's job is to teach the honest constraint (M-EXAMPLE-05,
   composer half; the README file-count/event-family halves were
-  already cured at `99906be1`). `composer.lock` re-hashed only
+  already cured at `99906be`). `composer.lock` re-hashed only
   (`composer update` segfaults in this host's venue, so the new
   content-hash was computed by `Composer\Package\Locker::`
   `getContentHash()` — the tool's own function, oracle-verified against
@@ -413,8 +488,8 @@ scratch harness.
 - **What it does / Use**: `lookup()` is labelled for what it is — a
   didactic method with no host call site. The contracts the host
   actually consults are named: `MetadataSourceInterface` (the
-  `instanceof` gate in `PluginLoader::enable()` that registers a first
-  -class metadata source) and `ConfigurableInterface::configure()`
+  `instanceof` gate in `PluginLoader::enable()` that registers a
+  first-class metadata source) and `ConfigurableInterface::configure()`
   (the loader's "ONLY channel" for settings delivery — which is why
   the `greeting` override is stored but never reaches the instance).
   The `$container->get(...)` usage snippet, which never worked, is

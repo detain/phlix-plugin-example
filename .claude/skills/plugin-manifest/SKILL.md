@@ -60,7 +60,7 @@ A `settings` entry is an object keyed by setting name; each entry speaks the sch
 
 ## Type→contract map
 
-`type` is a declared label, not a behaviour switch. The host validates it against the schema's 11-value enum (`vendor/detain/phlix-shared/schemas/manifest.schema.json`, same set as `Phlix\Shared\Plugin\ManifestType`) and persists it verbatim (`phlix-server` `src/Plugins/Repository/PluginRepository.php:70`), but `PluginLoader` never branches on it — what registers is decided by which interfaces the `entry` instance implements. The single place the server reads the type value is `src/Server/Http/Controllers/PluginAdminController.php:760`: the admin UI offers an OAuth callback URL only for a `scrobbler`. Server line numbers below are as of phlix-server master 2026-12-01.
+`type` is a declared label, not a behavior switch. The host validates it against the schema's 11-value enum (`vendor/detain/phlix-shared/schemas/manifest.schema.json`, same set as `Phlix\Shared\Plugin\ManifestType`) and persists it verbatim (`phlix-server` `src/Plugins/Repository/PluginRepository.php:70`), but `PluginLoader` never branches on it — what registers is decided by which interfaces the `entry` instance implements. The single place the server reads the type value is `src/Server/Http/Controllers/PluginAdminController.php:760`: the admin UI offers an OAuth callback URL only for a `scrobbler`. Server line numbers below are as of phlix-server master 2026-12-01.
 
 | `type` value | Required interface(s) | Host registry |
 |---|---|---|

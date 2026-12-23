@@ -230,8 +230,9 @@ the `example` metadata source, so `search('hello')` /
 `getDetails('hello')` answer for movie items — with the operator's
 `greeting` override applied.
 
-The in-process demo below mirrors that host path, and
-`tests/HelloMetadataProviderTest.php` pins it line for line
+The in-process demo below mirrors that host path and echoes each
+call's payload — a successful run prints, rather than staying silent
+— and `tests/HelloMetadataProviderTest.php` pins it line for line
 (`test_readme_in_process_demo_holds`) alongside behavioral tests for
 the `configure()` absorb rule (missing, empty-string and non-string
 `greeting` values keep the last good greeting) and the `search()` →
@@ -245,9 +246,10 @@ require 'vendor/autoload.php';
 
 $provider = new \Phlix\PluginExample\HelloMetadataProvider();
 $provider->configure(['greeting' => 'Bonjour, Monde']); // the host's settings channel
-$provider->getDetails('hello');   // ['title' => 'Bonjour, Monde']
-$provider->lookup('/test/hello.mkv'); // ['title' => 'Bonjour, Monde'] (didactic helper)
-$provider->lookup('/anything/else');  // []
+echo json_encode($provider->search('hello')), PHP_EOL;         // [{"id":"hello","title":"Bonjour, Monde"}]
+echo json_encode($provider->getDetails('hello')), PHP_EOL;     // {"title":"Bonjour, Monde"}
+echo json_encode($provider->lookup('/test/hello.mkv')), PHP_EOL; // {"title":"Bonjour, Monde"} (didactic helper)
+echo json_encode($provider->lookup('/anything/else')), PHP_EOL;  // []
 ```
 
 The fixture path lives at
@@ -308,11 +310,11 @@ improvisation:
   not the key's name, is what makes a setting a secret.
 - **Read keys only through `configure()`.**
   `Phlix\Shared\Plugin\ConfigurableInterface::configure(array $settings)`
-  is, per the loader's own words, "the ONLY channel by which a plugin
-  receives its configured API keys/options"
-  (`phlix-server/src/Plugins/PluginLoader.php`). Stash it in a private
-  property; never write the whole settings array — or any one secret
-  value — into a log line.
+  is the loader's "ONLY channel" for settings delivery — the verbatim
+  quote and the `phlix-server` file it comes from are stated once
+  under **What it does → Settings delivery** above, and not repeated
+  here. Stash it in a private property; never write the whole settings
+  array — or any one secret value — into a log line.
 - **Never let a raw secret reach an output surface**, including
   strings you return as `title` and URLs you print on failure. When
   the upstream demands the key in a query string, redact it on every
@@ -387,12 +389,12 @@ plugins, not by this demo:
   repo — a nit, but still a stamp), and `phlix-plugin-musicbrainz`
   treats it as config: a `DEFAULT_USER_AGENT` constant surfaced as a
   `user_agent` plugin setting — MusicBrainz policy requires a
-  descriptive contact UA — sanitised at the settings boundary before
+  descriptive contact UA — sanitized at the settings boundary before
   any request. `phlix-plugin-omdb` is the sole exception: it rides
   the vendor default — not the part to copy. An anonymous UA gets
   your plugin rate-limited or blocked on some other tenant's
-  misbehaviour, with no way for the provider to reach you.
-- **Defensive decoding must surface contract drift, not normalise it
+  misbehavior, with no way for the provider to reach you.
+- **Defensive decoding must surface contract drift, not normalize it
   to empty.** When an upstream renames a field or reshapes its
   envelope, a decoder that coerces the surprise into `[]` hides the
   break forever: the host reads an empty result as a legitimate miss
@@ -437,7 +439,7 @@ plugins, not by this demo:
   build-time symbol, not a shipped dependency: `phlix-plugin-omdb`
   declares `workerman/http-client` *and* `workerman/workerman` under
   `require-dev`, which is what lets `composer phpstan` (level 9; the
-  exact corpus this repo analyses is stated once in `AGENTS.md`,
+  exact corpus this repo analyzes is stated once in `AGENTS.md`,
   §Static analysis) resolve `Workerman\Http\Client` without your plugin
   shipping its own copy of the host's event loop. Copy omdb's placement,
   not every sibling's: `phlix-plugin-lastfm` carries
@@ -765,9 +767,10 @@ places where the developer-guide tour above lags this template.
 
 ## Requirements
 
-- **PHP >= 8.3** — the only declared source of the floor is
-  `composer.json` (`"php": ">=8.3"`); CI exercises both 8.3 and 8.4
-  (`.github/workflows/test.yml`, the `phpunit` job matrix `php`).
+- **PHP >= 8.3** — `composer.json` (`"php": ">=8.3"`) is where
+  Composer enforces the floor; the CI matrix
+  (`.github/workflows/test.yml`, the `phpunit` job's `php` values)
+  declares it too, exercising both 8.3 and 8.4.
 - **Composer** — pulls the build-time contracts
   (`detain/phlix-shared`) and the gate tooling (PHPUnit, PHPStan,
   PHPCS) that the section below runs.

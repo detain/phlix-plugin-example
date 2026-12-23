@@ -1,7 +1,7 @@
 {
     "name": "detain/phlix-plugin-example",
     "type": "phlix-plugin",
-    "description": "Hello-world metadata provider — reference plugin for Phlix authors.",
+    "description": "A hello-world metadata provider — reference plugin for Phlix authors.",
     "license": "MIT",
     "keywords": ["phlix", "phlix-plugin", "metadata-provider", "example"],
     "homepage": "https://github.com/detain/phlix-plugin-example",

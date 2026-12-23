@@ -24,7 +24,7 @@ php scripts/security-audit-check.php       # dependency audit gate
   [`AGENTS.md`, § Static analysis — the real corpus](AGENTS.md). The
   README, `CLAUDE.md` and `.claude/rules/` point there; do not restate
   the corpus anywhere new.
-- **Tests** — `tests/` is analysed, not exempt; test methods use
+- **Tests** — `tests/` is analyzed, not exempt; test methods use
   `test_snake_case_*` names. Some tests are guard tests that read this
   repo's own files — `tests/SecurityAuditCheckTest.php` executes the
   audit script and parses `.github/workflows/test.yml`. If you change
