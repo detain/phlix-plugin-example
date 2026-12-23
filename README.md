@@ -614,11 +614,21 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    > [`docs/plugins/manifest.md`](https://github.com/detain/phlix-docs/blob/master/docs/plugins/manifest.md).
    > Settings only ever reach your instance through
    > `ConfigurableInterface::configure()`.
-3. Edit **`composer.json`** — rename the package, change the PSR-4
-   prefix under `autoload.psr-4`. The `repositories` entry (a `vcs`
-   source for `detain/phlix-shared`) exists only because that package
-   is fetched from GitHub; drop it, or replace it with your own source,
-   once you resolve `phlix-shared` from Packagist.
+3. Edit **`composer.json`** — rewrite every field that carries the
+   template's identity, not just the package name: `name`,
+   `description`, `keywords`, `homepage`, and **both** PSR-4 maps —
+   `autoload.psr-4` *and* `autoload-dev.psr-4`. The dev map is the one
+   a forker forgets, and forgetting it is silent: this layout loads
+   tests by path, so nothing reddens, and the fork ships a package
+   whose autoloader resolves a namespace it no longer defines. Verify
+   with `grep -R "PluginExample" composer.json` (empty). Then
+   regenerate the map with `composer dump-autoload` — the PSR-4 prefix
+   changed underneath an already-installed `vendor/`, and skipping it
+   yields `Class "..." not found` the first time you run the suite. The
+   `repositories` entry (a `vcs` source for `detain/phlix-shared`)
+   exists only because that package is fetched from GitHub; drop it, or
+   replace it with your own source, once you resolve `phlix-shared`
+   from Packagist.
 4. Rewrite **`src/HelloMetadataProvider.php`** with your own
    implementation, keeping `onEnable()` cheap and doing the heavy work
    behind the contract methods. That heavy work must be loop-safe:
@@ -643,14 +653,29 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    `tests/SecurityAuditCheckTest.php`, `scripts/security-audit-check.php`
    and the `composer-audit` job in `.github/workflows/test.yml`. Those
    three are the estate's whole-lock audit gate, and the guard test
-   reddens your build if you neuter it. Two fork chores ride with it:
-   - Re-measure your own `composer.lock` and re-pin **both** floors in
+   reddens your build if you neuter it. Three fork chores ride with it:
+   - Regenerate the lock **before** you measure it: `composer update`
+     (or delete `composer.lock` and `composer install`), then re-measure
+     your own `composer.lock` and re-pin **both** floors in
      `scripts/security-audit-check.php` (`MIN_AUDITED_PACKAGES` and
      `MIN_AUDITED_DEV_PACKAGES`), updating the guard test's restated
      copies (`MIN_PACKAGES`/`MIN_DEV_PACKAGES` in
      `tests/SecurityAuditCheckTest.php`) in the same commit — the values
      here are measured on this repo's lock, and
      `testFloorsMatchTheScript()` reddens when the two copies disagree.
+     A bare `composer install` resolves the *checked-in* lock, so
+     measuring after it re-pins the template's dependency graph and
+     calls the numbers yours; Composer's content-hash staleness warning
+     is a notice, not a stop, so do not wait to be told.
+   - Mint a fresh lane token. `tests/SecurityAuditCheckTest.php` carries
+     `LANE_TOKEN = 'S440EXAMPLEGUARDW3Q5'` — this repo's identity in the
+     estate-wide gate census. Keep the file and its self-asserting test,
+     but replace that token with one of your own in the same shape
+     (`S440` + your uppercase slug + `GUARD` + a 4-character tail, e.g.
+     `S440TMDBGUARDK7P2`) in both its declaration and its assertion. A
+     fork that re-asserts the example's token from a different repo
+     defeats the census that exists to prove each plugin's gate is live
+     and distinct.
    - Delete `scripts/add-headers.php`, or re-parameterize its
      `@copyright` line with your own name before running it — as
      shipped it stamps this repo's author onto every file.
