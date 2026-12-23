@@ -595,6 +595,15 @@ composer phpcs
 php scripts/security-audit-check.php   # same security gate CI runs
 ```
 
+`phpunit.xml` configures a Cobertura coverage report for the CI upload, so on
+a host without a pcov or Xdebug extension the bare `vendor/bin/phpunit` exits
+1 with "No code coverage driver available" — a runner warning, and
+`failOnWarning="true"` makes it fatal. Skip coverage collection there:
+
+```bash
+vendor/bin/phpunit --no-coverage
+```
+
 ## License
 
 MIT — see [`LICENSE`](LICENSE).
