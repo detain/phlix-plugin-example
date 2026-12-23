@@ -125,32 +125,38 @@ Install into a running Phlix server:
    (`*.zip`, `*.tar.gz`, `*.tgz`), or a **stub** `plugin.json` whose
    `source` field points at such an archive.
 
-   What works today:
+   What works as of 2026-12-23:
 
-   - **Local archive (the procedure verified step by step when this fix landed):**
-     from one directory above your checkout, package it (a single
-     root directory is flattened automatically):
+   - **Local archive (procedure verified step by step as of 2026-12-23):**
+     from one directory above your checkout, package the plugin — a
+     single root directory is flattened automatically:
 
      ```bash
      tar czf /tmp/phlix-plugin-example.tar.gz \
          --exclude='*/vendor' --exclude='*/.git' phlix-plugin-example
      ```
 
-     paste `file:///tmp/phlix-plugin-example.tar.gz`, or run the same
-     install from the server's CLI (from the `phlix-server` install
-     directory):
+     Then paste `file:///tmp/phlix-plugin-example.tar.gz` into the
+     **Install from URL** panel, or run the same install from the
+     server's CLI (from the `phlix-server` install directory):
 
      ```bash
      php bin/phlix plugin:install file:///tmp/phlix-plugin-example.tar.gz
      ```
 
      `file://` sources are exempt from both the HTTPS-only gate and
-     the pin requirement below — they are operator-local bytes.
+     the pin requirement below — they are operator-local bytes. They
+     are not unconditionally trusted, though: when the operator
+     configures local source roots — the `PHLIX_PLUGINS_LOCAL_SOURCES`
+     env var or the `local_sources_roots` key of `config/plugins.php`
+     on the server — every `file://` install must resolve inside one
+     of those roots, or it is refused. Both knobs are default-off;
+     with neither set, any path the server can read is accepted.
    - **A remote archive that answers `200` with no redirect** (e.g.
      a self-hosted artifact download ending in `.tar.gz`/`.zip`), or a
      stub `plugin.json` whose `source` names one. Remote, un-pinned
-     sources are refused by the loader's default-deny (SV-S2b — a
-     review-ledger id for that finding):
+     sources are refused by the loader's default-deny — nothing
+     remote is installed without verification:
      `Refusing to install unverified plugin source …` — unless the
      source matches a catalog entry carrying `ref` + `artifactSha256`
      (this repo is listed in the official
@@ -158,8 +164,9 @@ Install into a running Phlix server:
      catalog), or the operator sets `PHLIX_PLUGINS_ALLOW_UNVERIFIED=1`
      as an escape hatch (logs a warning). A catalog *install* click
      resolves to a `github.com/.../archive/...` fetch, so the curated
-     path rides the vetted hop described below on a host that carries it — the
-     cure was cut for exactly that dev-channel install, and following
+     path rides the vetted hop described below on a host that carries
+     it — the hop's exception was introduced for exactly that fetch
+     path, and following
      GitHub's canonical `Location` (rather than raw `codeload`
      aliases) keeps the bytes equal to the catalog's `artifactSha256`
      pins. On a host build without the hop the curated click still
@@ -168,11 +175,11 @@ Install into a running Phlix server:
      HTTPS/`file://`-only regardless).
 
    ⚠ **A GitHub URL paste completes only on a server build that
-   carries the vetted-archive-hop cure — on `phlix-server` master
-   since 2026-11-05 (`45922861`).** Every
+   carries the vetted-archive-hop exception — on `phlix-server`
+   master since 2026-11-05 (`45922861`).** Every
    `https://github.com/OWNER/REPO/archive/…` URL answers `302`, and
-   the R20-02 SSRF gate (a review-ledger id) still refuses redirects
-   before extraction —
+   the installer's SSRF gate still refuses redirects before
+   extraction —
    with exactly one vetted exception, checked as a pure header
    predicate (`vettedGitHubArtifactRedirect`) ahead of the refusal: a
    single 3xx whose lone `Location` names
@@ -182,15 +189,16 @@ Install into a running Phlix server:
    unchanged gate. A second redirect, a mismatched owner/repo, or any
    foreign redirect target is still refused byte-identically:
    `HTTP redirects are not allowed (received HTTP/1.1 302 Found)`.
-   No release tag carries the cure yet (newest at this writing,
-   `v1.2.3`, predates it), so on a released host a GitHub paste still
-   fails; derive the boundary the way **Fork as a starter** step 2
+   As of 2026-12-23 no release tag carries the exception (the
+   newest, `v1.2.3`, predates it), so on a released host a GitHub
+   paste still fails; derive the boundary the way **Fork as a
+   starter** step 2
    teaches — `git describe --contains 45922861` in a `phlix-server`
    checkout names the first tag shipping the hop (until the next cut
    it errors, and that error is itself the answer: no released build
    has it). The recipe this README used to print — paste the
    `raw.githubusercontent.com/.../main/plugin.json` URL — fails twice
-   over regardless of any cure: the branch is `master` (that URL
+   over regardless of the hop: the branch is `master` (that URL
    404s), and even corrected, this manifest has no `source` field, so
    the stub arm throws
    `Stub plugin.json must contain a "source" field pointing at a
@@ -353,7 +361,7 @@ plugins, not by this demo:
     your plugin shares with the host, and a bounded blocking call stalls
     it too, which is the law above.
 - **https, with no runtime exception.** The installer is HTTPS-only
-  (SV-S2b — see **Install** above); mirroring that gate in your own
+  (see **Install** above); mirroring that gate in your own
   calls costs nothing: pin an `https://` base URL as a constant
   (`OmdbApi::API_BASE`).
 - **Bound your own retries.** `OmdbApi::enforceRateLimit()` shows a
@@ -412,8 +420,8 @@ plugins, not by this demo:
   (`https://`, per the **https** bullet above), switch only through an explicit
   setting, never fall back between them silently, and never send
   production credentials to a sandbox host or sandbox ones to
-  production. No live estate plugin needs a sandbox today — this leg
-  exists for the fork whose API has one.
+  production. As of 2026-12-23 no live estate plugin needs a sandbox
+  — this leg exists for the fork whose API has one.
 - **Prefer header auth over query-string auth.** When the upstream
   accepts it, ride a header — `phlix-plugin-opensubtitles` sends
   `Authorization: Bearer <session token>`, as do the OAuth plugins.
