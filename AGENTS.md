@@ -46,14 +46,11 @@ Stated once here; every other surface (README, CLAUDE.md, `.claude/rules/`) poin
 
 Doc-currency items open at this commit, each with the queue step that cures it. This list flips to "None open" only when the currency batch has landed — until then, "None open" would be a lie:
 
-- README.md:595, :598 restate the shared pin as `^0.59.0` while `composer.json` pins `^0.60.0` — cured by S-example-015.
-- README.md:593 anchors the floor lesson to what siblings `phlix-plugin-anilist`/`phlix-plugin-trakt` pin, a cross-repo fact that has since drifted — S-example-015.
 - `scripts/security-audit-check.php:154` and `tests/SecurityAuditCheckTest.php:106` carry "Measured 2026-12-02: 32 packages (5 require + 27 require-dev)" against a live lock of 31 (5 + 26) — S-example-023.
 - The 2026-12-16 dependency roll (`837e350`, `35fefe1`) has no CHANGELOG entry, breaking the changelog's declared roll ritual — S-example-023.
 - README's raw line-number cites into phlix-server (`PlaybackController.php:857`, `MediaScanner.php:3567`/`:3621`, `AuthManager.php:2807`, `MetadataManager.php:461`/`:628`) have drifted at server tip — S-example-018.
-- `CALIBER_LEARNINGS.md:8, :10` narrate the `^0.59.0` era in present tense — S-example-015.
 
-Closed at this commit: the three-way static-analysis scope disagreement and the unmeasured test counts — both now stated truthfully in this file (S-example-016).
+Closed at this commit: the three-way static-analysis scope disagreement and the unmeasured test counts — both now stated truthfully in this file (S-example-016); and the README's restatements of the `detain/phlix-shared` pin, its sibling-anchored floor claim and its lastfm `require`-vs-`require-dev` census — each now phrased as a pointer to the file that actually holds the fact (S-example-015). The `^0.59.0` narration in `CALIBER_LEARNINGS.md` is de-versioned by that same step, but note the ownership: that file is gitignored and caliber-managed, so its correction is machine-local and rides in no commit.
 
 Historical: the legacy-namespace drift (`Phlix\Plugins\Contract\LifecycleInterface`) was retired in `355c445`. The offline contract stub `dev-stubs/LifecycleInterface.php` and the `interface_exists` fallback in `tests/bootstrap.php` were removed once `detain/phlix-shared` became a hard Composer dependency: `Phlix\Shared\Plugin\LifecycleInterface` now resolves solely from the autoloader, so there is no local stub to keep in sync.
 

@@ -427,13 +427,16 @@ plugins, not by this demo:
 - **`workerman/http-client` belongs in `require-dev`, not `require`.**
   The host runtime already carries Workerman, so the client is a
   build-time symbol, not a shipped dependency: `phlix-plugin-omdb`
-  and `phlix-plugin-lastfm` declare `workerman/http-client` under
-  `require-dev` (omdb also declares `workerman/workerman` there;
-  lastfm does not) — that is what lets
-  `composer phpstan` (level 9; the exact corpus this repo analyses is
-  stated once in `AGENTS.md`, §Static analysis) resolve
-  `Workerman\Http\Client` without your
-  plugin shipping its own copy of the host's event loop.
+  declares `workerman/http-client` *and* `workerman/workerman` under
+  `require-dev`, which is what lets `composer phpstan` (level 9; the
+  exact corpus this repo analyses is stated once in `AGENTS.md`,
+  §Static analysis) resolve `Workerman\Http\Client` without your plugin
+  shipping its own copy of the host's event loop. Copy omdb's placement,
+  not every sibling's: `phlix-plugin-lastfm` carries
+  `workerman/http-client` (`^3.1`) and `workerman/mysql` (`^1.0`) under
+  `require` instead — read from its own `composer.json`, measured
+  2026-12-23 — so it is the shipped-copy shape this law argues against,
+  a counter-example rather than corroboration.
 
 **The call budget — the host calls you per item, per source, on live
 paths.** One `search()` plus one `getDetails()` is the *minimum* per
@@ -612,17 +615,21 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    returns. This template's own two load-bearing seams — typed
    metadata-source registration through `SourceRegistry` (`63c5666a`)
    and settings delivery on enable via `ConfigurableInterface::configure()`
-   (`de6ce093`) — both land inside `v1.2.0`, which is why this repo
-   declares `1.2.0` (the same floor its sibling reference plugins
-   `phlix-plugin-anilist` and `phlix-plugin-trakt` pin). Do not
-   conflate that with the shared-pin era: the `detain/phlix-shared`
-   constraint in `composer.json` (here `^0.59.0`) covers the
-   *build-time* contracts — `MetadataSourceInterface` exists in shared
-   since v0.15.0 and `ConfigurableInterface` since v0.18.0, both well
-   inside `^0.59.0` — while `phlix_min_server_version` speaks about
-   the *running* server: a plugin compiled against a recent shared may
-   only claim an older floor if the server-side seams it calls were
-   actually shipped there. The `events` aliases you may declare there
+   (`de6ce093`) — both land inside `v1.2.0`, and that derivation — not
+   anyone else's manifest — is why this repo declares `1.2.0`.
+   Siblings are an illustration of how far apart floors travel, never
+   the anchor: as of 2026-12-23 `phlix-plugin-anilist` declares the
+   same `1.2.0` while `phlix-plugin-trakt` has moved to `1.2.4`. Do not
+   conflate that floor with the shared-pin era: the version constraint
+   on `detain/phlix-shared` lives only in this repo's `composer.json`
+   (AGENTS.md names it the single source of truth, so it is not
+   restated here) and covers the *build-time* contracts —
+   `MetadataSourceInterface` exists in shared since v0.15.0 and
+   `ConfigurableInterface` since v0.18.0, both far below any constraint
+   this template has ever shipped — while `phlix_min_server_version`
+   speaks about the *running* server: a plugin compiled against a recent
+   shared may only claim an older floor if the server-side seams it calls
+   were actually shipped there. The `events` aliases you may declare there
    are **validation metadata**: the host's fail-fast check validates
    each alias against `Phlix\Shared\Plugin\EventNameMap`'s real families
    (`phlix.playback.*`, `phlix.library.*`, `phlix.user.*` — there is
