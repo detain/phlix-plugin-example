@@ -31,6 +31,22 @@ use Psr\Container\ContainerInterface;
  * helper, empty event bindings and lifecycle no-ops — so the template can
  * be verified with `composer install && vendor/bin/phpunit`, with or
  * without the host application on the classpath.
+ *
+ * ## The configure() diagnostic pins and PHPUnit's error_log channel
+ *
+ * `HelloMetadataProvider::configure()` reports an absent or unusable
+ * `greeting` through `error_log()`. PHPUnit 12.x redirects `error_log()`
+ * into a per-test capture tmpfile — the same version-specific side
+ * channel the older `expectOutputRegex()` pins leaned on, which is why
+ * they were fragile: a change to that capture in 13.x (the ceiling the
+ * phpunit constraint rides) would have turned real behavioral pins into
+ * venue noise, with nothing on disk explaining why these tests were
+ * special. These pins no longer rely on it.
+ * {@see self::captureConfigureDiagnostic()} re-points `error_log()` at a
+ * private handle for the duration of the call and restores the previous
+ * ini value in a `finally`, so the assertions read the emitted bytes
+ * directly — which is what lets the "never the value itself" privacy
+ * promise be enforced as a negative assertion rather than a shape match.
  */
 final class HelloMetadataProviderTest extends TestCase
 {
@@ -193,56 +209,106 @@ final class HelloMetadataProviderTest extends TestCase
     {
         $provider = new HelloMetadataProvider();
 
-        // The absorb path is deliberate: the error_log operator signal must
-        // fire (PHPUnit's strict output policy pins it as expected output).
-        $this->expectOutputRegex('/^example: unusable greeting setting \(type=.+\) — keeping previous value$/m');
+        // No `greeting` key at all — the first-boot state that must be told
+        // apart from an unusable value: the diagnostic says "not provided",
+        // never the alarming "unusable" wording.
+        $diagnostic = $this->captureConfigureDiagnostic(
+            $provider,
+            ['api_key' => 'not-a-greeting', 'timeout' => 5],
+        );
 
-        $provider->configure(['api_key' => 'not-a-greeting', 'timeout' => 5]);
-
+        $this->assertMatchesRegularExpression(
+            '/^' . preg_quote(HelloMetadataProvider::SOURCE_NAME, '/')
+            . ': debug: greeting setting not provided — keeping previous value$/',
+            $diagnostic,
+        );
         $this->assertSame(['title' => 'Hello, World'], $provider->getDetails('hello'));
     }
 
     /**
-     * Settings maps the boundary must absorb without touching the greeting:
-     * a missing key, an empty string, and every non-string shape a
-     * hand-edited or corrupted settings row could carry.
+     * Settings maps carrying a `greeting` key the boundary must absorb
+     * without touching the greeting: an empty string, and every non-string
+     * shape a hand-edited or corrupted settings row could carry. Each row
+     * also names the value's rendered string so the privacy pin knows what
+     * the diagnostic must never contain — empty for the values whose only
+     * printable form is the type name the message reports on purpose.
      *
-     * @return array<string, array{0: array<string, mixed>}>
+     * @return array<string, array{0: array<string, mixed>, 1: string}>
      */
     public static function unusableGreetingSettings(): array
     {
         return [
-            'empty settings map' => [[]],
-            'empty string' => [['greeting' => '']],
-            'null' => [['greeting' => null]],
-            'integer' => [['greeting' => 42]],
-            'float' => [['greeting' => 1.5]],
-            'boolean true' => [['greeting' => true]],
-            'boolean false' => [['greeting' => false]],
-            'list of strings' => [['greeting' => ['Bonjour']]],
+            'empty string' => [['greeting' => ''], ''],
+            'null' => [['greeting' => null], ''],
+            'integer' => [['greeting' => 42], '42'],
+            'float' => [['greeting' => 1.5], '1.5'],
+            'boolean true' => [['greeting' => true], ''],
+            'boolean false' => [['greeting' => false], ''],
+            'list of strings' => [['greeting' => ['Bonjour']], 'Bonjour'],
             'stringable object' => [['greeting' => new class {
                 public function __toString(): string
                 {
                     return 'Bonjour';
                 }
-            }]],
+            }], 'Bonjour'],
+        ];
+    }
+
+    /**
+     * Settings maps with no `greeting` key at all — the normal state on
+     * first enable, before the operator has ever saved the setting, which
+     * must be reported as "not provided" rather than as unusable.
+     *
+     * @return array<string, array{0: array<string, mixed>}>
+     */
+    public static function absentGreetingSettings(): array
+    {
+        return [
+            'empty settings map' => [[]],
         ];
     }
 
     /**
      * @param array<string, mixed> $settings
      */
-    #[DataProvider('unusableGreetingSettings')]
-    public function test_configure_keeps_default_greeting_for_unusable_value(array $settings): void
+    #[DataProvider('absentGreetingSettings')]
+    public function test_configure_reports_an_absent_greeting_as_not_provided(array $settings): void
     {
         $provider = new HelloMetadataProvider();
 
-        // Every unusable value must emit the error_log operator signal;
-        // asserting it keeps the output expected under strict output policy.
-        $this->expectOutputRegex('/^example: unusable greeting setting \(type=.+\) — keeping previous value$/m');
+        // Absence is benign, so the diagnostic says "not provided" instead
+        // of the "unusable" wording that belongs to a present-but-bad value.
+        $diagnostic = $this->captureConfigureDiagnostic($provider, $settings);
 
-        $provider->configure($settings);
+        $this->assertMatchesRegularExpression(
+            '/^' . preg_quote(HelloMetadataProvider::SOURCE_NAME, '/')
+            . ': debug: greeting setting not provided — keeping previous value$/',
+            $diagnostic,
+        );
+        $this->assertStringNotContainsString('unusable', $diagnostic);
+        $this->assertSame(['title' => 'Hello, World'], $provider->getDetails('hello'));
+    }
 
+    /**
+     * @param array<string, mixed> $settings
+     */
+    #[DataProvider('unusableGreetingSettings')]
+    public function test_configure_keeps_default_greeting_for_unusable_value(
+        array $settings,
+        string $renderedValue,
+    ): void {
+        $provider = new HelloMetadataProvider();
+
+        $diagnostic = $this->captureConfigureDiagnostic($provider, $settings);
+
+        // Present but unusable is the warning shape: the key name, the
+        // received type, and nothing else.
+        $this->assertMatchesRegularExpression(
+            '/^' . preg_quote(HelloMetadataProvider::SOURCE_NAME, '/')
+            . ': warning: unusable greeting setting \(type=.+\) — keeping previous value$/',
+            $diagnostic,
+        );
+        $this->assertDiagnosticCarriesNoSettingValue($diagnostic, $renderedValue);
         $this->assertSame(['title' => 'Hello, World'], $provider->getDetails('hello'));
         $this->assertSame(
             [['id' => 'hello', 'title' => 'Hello, World']],
@@ -254,18 +320,92 @@ final class HelloMetadataProviderTest extends TestCase
      * @param array<string, mixed> $settings
      */
     #[DataProvider('unusableGreetingSettings')]
-    public function test_configure_keeps_last_good_greeting_for_unusable_value(array $settings): void
-    {
+    public function test_configure_keeps_last_good_greeting_for_unusable_value(
+        array $settings,
+        string $renderedValue,
+    ): void {
         $provider = new HelloMetadataProvider();
-        $provider->configure(['greeting' => 'Bonjour, Monde']);
 
-        // The first (valid) configure must stay silent; this unusable one
-        // emits the operator signal, asserted to keep strict output clean.
-        $this->expectOutputRegex('/^example: unusable greeting setting \(type=.+\) — keeping previous value$/m');
+        // The valid delivery is silent — capture it to prove nothing leaks
+        // onto the diagnostic channel while the greeting is being applied.
+        $accepted = $this->captureConfigureDiagnostic($provider, ['greeting' => 'Bonjour, Monde']);
+        $this->assertSame('', $accepted);
 
-        $provider->configure($settings);
+        $diagnostic = $this->captureConfigureDiagnostic($provider, $settings);
 
+        $this->assertMatchesRegularExpression(
+            '/^' . preg_quote(HelloMetadataProvider::SOURCE_NAME, '/')
+            . ': warning: unusable greeting setting \(type=.+\) — keeping previous value$/',
+            $diagnostic,
+        );
+        $this->assertDiagnosticCarriesNoSettingValue($diagnostic, $renderedValue);
         $this->assertSame(['title' => 'Bonjour, Monde'], $provider->getDetails('hello'));
+    }
+
+    /**
+     * Call `configure()` with `error_log()` redirected into a private
+     * capture file and return the diagnostic line it emitted, stripped of
+     * the timestamp prefix PHP adds when the target is a file.
+     *
+     * Reading the bytes directly (instead of matching them against
+     * `expectOutputRegex()`) is what makes the privacy promise below
+     * assertable, and it takes these pins off PHPUnit's version-specific
+     * error_log-to-output capture — see the class docblock.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private function captureConfigureDiagnostic(HelloMetadataProvider $provider, array $settings): string
+    {
+        $capturePath = tempnam(sys_get_temp_dir(), 'phlix-diag-');
+        $this->assertIsString($capturePath);
+
+        $previousTarget = ini_set('error_log', $capturePath);
+
+        try {
+            $provider->configure($settings);
+
+            $captured = file_get_contents($capturePath);
+        } finally {
+            if (is_string($previousTarget)) {
+                ini_set('error_log', $previousTarget);
+            }
+
+            @unlink($capturePath);
+        }
+
+        $this->assertIsString($captured);
+
+        return (string) preg_replace('/^\[[^\]]*\] /', '', trim($captured));
+    }
+
+    /**
+     * The teeth of the "never the value itself" promise: no fragment of the
+     * injected setting value may appear in the emitted line. A fork that
+     * "fixes" the diagnostic to print the value — which the README's
+     * **Settings & secrets** rule forbids because the same seam carries real
+     * API keys — reddens this pin instead of shipping the leak.
+     *
+     * Fragments start at three characters: a one- or two-character probe
+     * would collide with ordinary prose in the message ('r' from 'previous')
+     * and convict honest text. The whole value is always probed, however
+     * short it renders.
+     */
+    private function assertDiagnosticCarriesNoSettingValue(string $diagnostic, string $renderedValue): void
+    {
+        // An array interpolated into a string becomes 'Array' — what a
+        // value-printing "fix" would emit for the list-of-strings row.
+        $this->assertStringNotContainsString('Array', $diagnostic);
+
+        $length = strlen($renderedValue);
+        if ($length === 0) {
+            return;
+        }
+
+        for ($fragment = $length; $fragment >= min(3, $length); $fragment--) {
+            for ($offset = 0; $offset + $fragment <= $length; $offset++) {
+                $this->assertStringNotContainsString(substr($renderedValue, $offset, $fragment), $diagnostic);
+            }
+        }
     }
 
     public function test_configure_accepts_whitespace_only_greeting_verbatim(): void

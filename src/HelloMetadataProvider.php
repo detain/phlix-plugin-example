@@ -159,12 +159,18 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      * `type: string`, so this is the parse-at-the-boundary guard — absorb
      * what is usable, keep the last good value otherwise, and never
      * abort enabling over operator-config noise. The fail-soft stays,
-     * but the drop is not silent: an unusable value emits one
-     * `error_log()` line naming the setting key and the received
-     * value's `get_debug_type()` — never the value itself, per the
-     * secrets rule in the README's "Settings & secrets" section — so an
-     * operator with a bad stored setting sees why the greeting did not
-     * change instead of guessing.
+     * but the drop is not silent, and the two drop shapes are told
+     * apart: a `greeting` key that is simply absent — the normal state
+     * on first enable, before any save — emits one debug-level
+     * `error_log()` line saying it was not provided, while a key that
+     * is present but unusable emits a warning naming the setting key
+     * and the received value's `get_debug_type()`. Neither line ever
+     * carries the value itself, per the secrets rule in the README's
+     * "Settings & secrets" section — the suite's privacy pin asserts
+     * that promise against every unusable dataset value, so a fork
+     * that "fixes" the log to print the secret reddens the build. Both
+     * lines are prefixed with {@see SOURCE_NAME}, so a fork's rename
+     * re-labels its diagnostics as a one-constant edit.
      *
      * @param array<string, mixed> $settings Raw persisted settings map,
      *     keyed by the names declared in `plugin.json`.
@@ -173,7 +179,16 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      */
     public function configure(array $settings): void
     {
-        $greeting = $settings['greeting'] ?? null;
+        if (!array_key_exists('greeting', $settings)) {
+            error_log(
+                self::SOURCE_NAME . ': debug: greeting setting not provided'
+                . ' — keeping previous value'
+            );
+
+            return;
+        }
+
+        $greeting = $settings['greeting'];
 
         if (is_string($greeting) && $greeting !== '') {
             $this->greeting = $greeting;
@@ -182,7 +197,7 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
         }
 
         error_log(
-            'example: unusable greeting setting (type=' . get_debug_type($greeting)
+            self::SOURCE_NAME . ': warning: unusable greeting setting (type=' . get_debug_type($greeting)
             . ') — keeping previous value'
         );
     }
