@@ -779,6 +779,13 @@ a host without a pcov or Xdebug extension the bare `vendor/bin/phpunit` exits
 vendor/bin/phpunit --no-coverage
 ```
 
+## Contributing
+
+Humans new to this repo start with
+[`CONTRIBUTING.md`](CONTRIBUTING.md) — the entry doc that points at the
+real gates (tests, static corpus, audit) and house conventions without
+restating them. Agent-facing detail lives in `AGENTS.md` / `CLAUDE.md`.
+
 ## License
 
 MIT — see [`LICENSE`](LICENSE).
