@@ -121,7 +121,8 @@ final class <NewClass> implements ConfigurableInterface, LifecycleInterface, Met
     }
 
     // search() → getDetails()/getImages() is the triad the host pipeline drives:
-    // do the real upstream work here (https, explicit timeout, TLS verify on).
+    // do the real upstream work here, non-blocking — async/cooperative HTTP on the
+    // host's Workerman event loop (https, explicit timeout + TLS verify are its floor).
     public function search(string $query, array $options = []): array
     {
         return [];

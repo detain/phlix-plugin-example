@@ -318,21 +318,44 @@ probably will. The estate posture to copy (the *estate*: Phlix's family of offic
 `detain/phlix-plugin-*` repos) — demonstrated by the live metadata
 plugins, not by this demo:
 
+- **Never block the worker — the contract's non-blocking law comes first.**
+  `Phlix\Shared\Metadata\MetadataSourceInterface` (in
+  `vendor/detain/phlix-shared/src/Metadata/MetadataSourceInterface.php`)
+  says it in its own words: implementations must be non-blocking in a
+  resident-memory (Workerman) host — "any network I/O these methods
+  perform has to be async/cooperative (coroutine + an async HTTP client,
+  or a runtime hook). Do not `sleep()` or issue blocking socket reads on
+  the worker thread." So every upstream call you make from `search()`,
+  `getDetails()` or `getImages()` is driven by the host's event loop:
+  `Workerman\Http\Client` used asynchronously (callback/promise or
+  coroutine), or — for an upstream that can only be reached through
+  blocking I/O — a pooled worker kept off the request path. This is
+  load-bearing, not stylistic: the host consults sources serially per
+  item (see the call budget below) and your plugin shares that worker
+  with every other item, source and plugin in the process, so one
+  blocking call is paid once per item × source. **A timeout does not
+  satisfy this law**: a timeout-bounded blocking call still parks the
+  worker for the whole timeout — the bound limits the damage, it does not
+  remove it.
+
+  - **Explicit timeout, TLS verification enabled — the floor beneath the
+    async law, never a substitute for it.** Use the HTTP client the host
+    runtime already carries — `Workerman\Http\Client`, constructed with
+    `'timeout' => …` (`OmdbApi::HTTP_TIMEOUT_SEC` flows through as exactly
+    that option) — and never *silently* disable certificate verification.
+    `phlix-plugin-omdb` defaults verification enabled and exposes
+    `use_ssl_verification` as a deliberate advanced opt-out that logs a
+    warning once when disabled; its HTTPS-only gate holds on every
+    transport, including its bounded cURL backstop, either way.
+
+  - **Never reach for `file_get_contents()` or a raw socket without a
+    timeout** — a blocking call with no bound can stall the worker process
+    your plugin shares with the host, and a bounded blocking call stalls
+    it too, which is the law above.
 - **https, with no runtime exception.** The installer is HTTPS-only
   (SV-S2b — see **Install** above); mirroring that gate in your own
   calls costs nothing: pin an `https://` base URL as a constant
   (`OmdbApi::API_BASE`).
-- **Explicit timeout, TLS verification enabled.** Use the HTTP client the
-  host runtime already carries — `Workerman\Http\Client`, constructed
-  with `'timeout' => …` (`OmdbApi::HTTP_TIMEOUT_SEC` flows through as
-  exactly that option) — and never *silently* disable certificate
-  verification. `phlix-plugin-omdb` defaults verification enabled and
-  exposes `use_ssl_verification` as a deliberate advanced opt-out
-  that logs a warning once when disabled; its HTTPS-only gate holds
-  on every transport, including its bounded cURL backstop, either
-  way. Never reach for `file_get_contents()` or a raw socket without
-  a timeout: a blocking call with no bound can stall the worker
-  process your plugin shares with the host.
 - **Bound your own retries.** `OmdbApi::enforceRateLimit()` shows a
   plugin staying inside its upstream's contract; retry storms are
   the plugin's problem, not the provider's burden.
@@ -386,7 +409,7 @@ plugins, not by this demo:
   teaches the host your catalog is empty when the network is down.
 - **Separate sandbox and production endpoints explicitly.** Where an
   upstream offers a sandbox host, name both base URLs as constants
-  (`https://`, per the first bullet), switch only through an explicit
+  (`https://`, per the **https** bullet above), switch only through an explicit
   setting, never fall back between them silently, and never send
   production credentials to a sandbox host or sandbox ones to
   production. No live estate plugin needs a sandbox today — this leg
@@ -632,9 +655,16 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    from Packagist.
 4. Rewrite **`src/HelloMetadataProvider.php`** with your own
    implementation, keeping `onEnable()` cheap and doing the heavy work
-   behind the contract methods. That heavy work must be loop-safe:
-   the host calls those contract methods per item, per source, on the
-   request path — see the call budget under **Outbound calls** — so
+   behind the contract methods. That heavy work must be loop-safe in the
+   sense `MetadataSourceInterface` states as law: the host is a
+   resident-memory Workerman process, so any network I/O those methods
+   perform has to be async/cooperative (coroutine + an async HTTP
+   client, or a runtime hook) — never `sleep()` or a blocking socket
+   read on the worker thread. A timeout is the floor under that
+   requirement, not a way to meet it: a bounded blocking call still
+   parks the worker for the whole timeout. The host calls those contract
+   methods per item, per source, on the request path — see the call
+   budget under **Outbound calls** — so
    budget every upstream call like it fires inside a scan you do not
    control. The reference class already implements
    the interfaces your manifest `type` is consulted through (metadata
