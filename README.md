@@ -449,18 +449,28 @@ calls `subscribedEvents()` once `onEnable()` has returned, and
 attaches every `event FQCN => handler` pair to the registry, where a
 handler is either a method name on the entry instance (the loader
 binds it as `[$instance, $method]` — `PluginLoader::resolveCallable`)
-or any PHP callable. The one line a listening fork would add:
+or any PHP callable. The pair a listening fork would add — the
+subscription and the handler it names, PSR-12 braces and all:
 
 ```php
-public function subscribedEvents(): array { return [\Phlix\Shared\Events\Library\MediaItemAdded::class => 'onMediaItemAdded']; }
+public function subscribedEvents(): array
+{
+    return [\Phlix\Shared\Events\Library\MediaItemAdded::class => 'onMediaItemAdded'];
+}
+
+public function onMediaItemAdded(\Phlix\Shared\Events\Library\MediaItemAdded $event): void
+{
+    // $event carries mediaItemId, libraryId, path and type.
+}
 ```
 
 This reference class subscribes to none — deliberately.
 `subscribedEvents()` returns `[]` (pinned by
 `test_subscribed_events_is_empty`) and `plugin.json` declares
 `events: []` to match; `tests/ManifestContractTest.php` pins the two
-sets equal, so an entry class that starts listening without updating
-its manifest reddens the build. The reason the reference can stay
+sets equal once the subscription side is canonicalized through
+`EventNameMap::toAlias()`, so an entry class that starts listening
+without updating its manifest reddens the build. The reason the reference can stay
 silent is that a metadata provider never needs the dispatcher to be
 reached: the host consults the triad by direct call
 (`PluginSourceConsultation` — see **The call budget** above), and no

@@ -14,6 +14,7 @@ namespace Phlix\PluginExample\Tests;
 use Phlix\PluginExample\HelloMetadataProvider;
 use Phlix\Shared\Metadata\MetadataSourceInterface;
 use Phlix\Shared\Plugin\ConfigurableInterface;
+use Phlix\Shared\Plugin\EventNameMap;
 use Phlix\Shared\Plugin\LifecycleInterface;
 use Phlix\Shared\Plugin\ManifestType;
 use PHPUnit\Framework\TestCase;
@@ -155,17 +156,26 @@ final class ManifestContractTest extends TestCase
     }
 
     /**
-     * The manifest's declared `events` aliases must equal the keys the entry
-     * class actually subscribes through `subscribedEvents()`.
+     * The manifest's declared `events` aliases must equal the aliases the
+     * entry class's `subscribedEvents()` keys canonicalize to through the
+     * shipped `EventNameMap`.
      *
      * The README states the law this pin encodes: the `events` list is
      * validation metadata the host's fail-fast check validates, while
-     * `subscribedEvents()` is what really subscribes listeners. For the
-     * reference plugin both sides are the empty set, so the pin is a
-     * tripwire aimed at the fork: declare an alias without subscribing
-     * (dead validation entry the host may one day reject) or subscribe
-     * without declaring (listeners the manifest never admits) and this
-     * test reddens the template's CI before the fork ships the drift.
+     * `subscribedEvents()` is what really subscribes listeners. The two
+     * sides speak different vocabularies — the manifest carries aliases
+     * like `phlix.library.item.added`, the class carries event-class
+     * FQCNs — so they are joined through `EventNameMap::toAlias()` before
+     * comparing: a raw FQCN-vs-alias comparison would redden a fork that
+     * does everything right, and comparing only for set agreement would
+     * bless a pair that matches just because both sides carry the same
+     * typo. For the reference plugin both sides are the empty set, so the
+     * pin is a tripwire aimed at the fork: declare an alias without
+     * subscribing (dead validation entry the host may one day reject),
+     * subscribe without declaring (listeners the manifest never admits),
+     * or subscribe an FQCN the map has no alias for (a mistyped name no
+     * manifest could honestly declare) and this test reddens the
+     * template's CI before the fork ships the drift.
      */
     public function test_manifest_events_match_the_entry_class_subscriptions(): void
     {
@@ -205,17 +215,35 @@ final class ManifestContractTest extends TestCase
 
         $subscribed = array_keys($entryInstance->subscribedEvents());
 
+        // Canonicalize the subscription side before comparing: the keys
+        // are event-class FQCNs, the manifest speaks aliases. An FQCN the
+        // shipped map does not know canonicalizes to null and fails the
+        // guard below, so a mistyped subscription cannot pass as a
+        // matching pair of mistakes on either side of the manifest.
+        $canonical = array_map([EventNameMap::class, 'toAlias'], $subscribed);
+
+        $this->assertNotContains(
+            null,
+            $canonical,
+            'every subscribedEvents() key must be a shared event class that'
+                . ' Phlix\Shared\Plugin\EventNameMap can canonicalize to a'
+                . ' manifest alias — an unknown or mistyped FQCN can never'
+                . ' be honestly declared in plugin.json',
+        );
+
         $declaredSet = $declaredAliases;
         sort($declaredSet);
-        sort($subscribed);
+        sort($canonical);
 
         $this->assertSame(
             $declaredSet,
-            $subscribed,
+            $canonical,
             'the manifest "events" alias set must equal the subscribedEvents()'
-                . ' key set — the README makes the manifest the declaration and'
-                . ' the class the subscription, and one-sided drift is exactly'
-                . ' the fork mistake the template must catch early',
+                . ' key set once canonicalized through'
+                . ' Phlix\Shared\Plugin\EventNameMap::toAlias() — the README'
+                . ' makes the manifest the declaration and the class the'
+                . ' subscription, and one-sided drift is exactly the fork'
+                . ' mistake the template must catch early',
         );
     }
 
