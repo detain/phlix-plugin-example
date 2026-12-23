@@ -16,20 +16,22 @@ Regenerate the autoloader and lint after adding or renaming a class:
 composer dump-autoload                       # regenerate PSR-4 map after adding a class under src/
 php -l src/HelloMetadataProvider.php         # lint the entry class
 composer validate                            # check composer.json is well-formed
-composer phpstan                             # phpstan.neon: level 9 over src/ and scripts/
-composer phpcs                               # phpcs.xml: PSR-12 + Squiz.Commenting.DocCommentAlignment over src/ and scripts/
+composer phpstan                             # vendor/bin/phpstan analyse — corpus stated once in AGENTS.md, §Static analysis
+composer phpcs                               # vendor/bin/phpcs — corpus stated once in AGENTS.md, §Static analysis
 php scripts/security-audit-check.php         # security gate: audit the whole lock (require + require-dev)
 php scripts/add-headers.php                  # idempotent @copyright/@license header insertion
 ```
+
+The static-analysis corpus (paths, level, and every named relaxation) is declared once in **`AGENTS.md`, §Static analysis — the real corpus**; do not restate it here or elsewhere — a fork that copies this file inherits the pointer, not a second claim that can drift from `phpstan.neon`/`phpcs.xml`.
 
 ## Architecture
 
 - **Entry**: `src/HelloMetadataProvider.php` — implements the shared trio `ConfigurableInterface` + `LifecycleInterface` + `MetadataSourceInterface`; `configure()` applies the persisted `greeting`, and the metadata triad answers the `hello` fixture (`search('hello')` → `getDetails('hello')` → `['title' => $greeting]`, routed through the didactic `lookup()` the host never calls).
 - **Manifest**: `plugin.json` — `entry` FQCN, `settings.greeting` (default `"Hello, World"`, with `label`/`description` for the settings UI), `events: []`, `phlix_min_server_version`; `version` is `0.1.2`.
 - **Package**: `composer.json` — PSR-4 `Phlix\PluginExample\` → `src/`, `Phlix\PluginExample\Tests\` → `tests/`.
-- **Tests**: `tests/HelloMetadataProviderTest.php` — 41 tests covering the `configure()` absorb rule, the `search()` → `getDetails()` pair, a line-for-line pin of the README in-process demo, `lookup()`, `subscribedEvents()`, and the `onEnable()`/`onDisable()` no-ops; `tests/ManifestContractTest.php` — 6 pins that keep `plugin.json` load-bearing (the `entry` class autoloads and is the reference class, it implements the shipped contract trio, the `greeting` default mirrors the class constant, `events` matches the entry class's subscriptions, `type` round-trips through the shared manifest type enum, and `name` keeps the `phlix-plugin-` prefix); `tests/SecurityAuditCheckTest.php` — 30 guard tests that execute `scripts/security-audit-check.php` and parse `.github/workflows/test.yml`; bootstrap `tests/bootstrap.php` requires the Composer autoloader (which loads `detain/phlix-shared`).
+- **Tests**: counts are stated as methods / executed cases measured live (2026-12-23) — providers expand under execution, so a bare "N tests" is always one of the two; re-derive at every roll with `grep -c 'public function test'` per file and `vendor/bin/phpunit --list-tests` (full derivation note in `AGENTS.md`, §Architecture). `tests/HelloMetadataProviderTest.php` — 30 methods / 46 cases covering the `configure()` absorb rule, the `search()` → `getDetails()` pair, a line-for-line pin of the README in-process demo, `lookup()`, `subscribedEvents()`, and the `onEnable()`/`onDisable()` no-ops; `tests/ManifestContractTest.php` — 6 pins that keep `plugin.json` load-bearing (the `entry` class autoloads and is the reference class, it implements the shipped contract trio, the `greeting` default mirrors the class constant, `events` matches the entry class's subscriptions, `type` round-trips through the shared manifest type enum, and `name` keeps the `phlix-plugin-` prefix); `tests/SecurityAuditCheckTest.php` — 35 guard tests that execute `scripts/security-audit-check.php` and parse `.github/workflows/test.yml`; bootstrap `tests/bootstrap.php` requires the Composer autoloader (which loads `detain/phlix-shared`). Suite total at this commit: 87 cases, 299 assertions.
 - **Scripts**: `scripts/security-audit-check.php` — runs `composer audit --locked --format=json` over the whole lock, labels each finding `[require]`/`[require-dev]`, blocks on any advisory, and floors the corpus (`MIN_AUDITED_PACKAGES` 28, `MIN_AUDITED_DEV_PACKAGES` 24); `scripts/add-headers.php` — inserts the `@copyright`/`@license` file docblock.
-- **Config**: `phpunit.xml` (bootstrap + `src` coverage, cobertura report), `phpstan.neon` (level 9 over `src` and `scripts`), `phpcs.xml` (PSR-12 via `<rule ref="PSR12"/>` — PHPCS 4.x uses `ref`, not `name` — plus `Squiz.Commenting.DocCommentAlignment`; `PSR1.Files.SideEffects` excluded for `scripts/`). **CI**: `.github/workflows/test.yml` runs install + phpunit + PHPStan + PHPCS on push to `master`/`main` and on PRs, uploading coverage to Codacy from the `8.3` matrix leg only, then a final `composer-audit` job running `php scripts/security-audit-check.php`.
+- **Config**: `phpunit.xml` (bootstrap + `src` coverage, cobertura report); `phpstan.neon` and `phpcs.xml` — level, corpus and named relaxations declared once in `AGENTS.md`, §Static analysis. **CI**: `.github/workflows/test.yml` runs install + phpunit + PHPStan + PHPCS on push to `master`/`main` and on PRs, uploading coverage to Codacy from the `8.3` matrix leg only, then a final `composer-audit` job running `php scripts/security-audit-check.php`.
 
 ## Conventions
 
@@ -42,7 +44,9 @@ php scripts/add-headers.php                  # idempotent @copyright/@license he
 
 ## Known drift
 
-- None open. The historical legacy-namespace drift (`Phlix\Plugins\Contract\LifecycleInterface`) was retired in `355c445`. The offline contract stub `dev-stubs/LifecycleInterface.php` and the `interface_exists` fallback in `tests/bootstrap.php` were removed once `detain/phlix-shared` became a hard Composer dependency: `Phlix\Shared\Plugin\LifecycleInterface` now resolves solely from the autoloader, as do the README and `tests/`.
+The single drift ledger is **`AGENTS.md`, §Known drift** — it enumerates the open doc-currency items (each with the queue step that cures them) and flips to "None open" only when the currency batch lands. Do not keep a second list here.
+
+Historical, for context: the legacy-namespace drift (`Phlix\Plugins\Contract\LifecycleInterface`) was retired in `355c445`. The offline contract stub `dev-stubs/LifecycleInterface.php` and the `interface_exists` fallback in `tests/bootstrap.php` were removed once `detain/phlix-shared` became a hard Composer dependency: `Phlix\Shared\Plugin\LifecycleInterface` now resolves solely from the autoloader, as do the README and `tests/`.
 
 ## Git & tooling
 

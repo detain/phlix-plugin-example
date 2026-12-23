@@ -11,19 +11,27 @@ vendor/bin/phpunit --filter test_subscribed_events_is_empty
 ```
 
 ```bash
-composer phpstan          # vendor/bin/phpstan analyse — reads phpstan.neon (level 9 over src/ + scripts/)
-composer phpcs            # vendor/bin/phpcs — reads phpcs.xml (PSR-12 + docblock-alignment sniff over src/ + scripts/)
+composer phpstan          # vendor/bin/phpstan analyse — reads phpstan.neon (corpus: see "Static analysis")
+composer phpcs            # vendor/bin/phpcs — reads phpcs.xml (corpus: see "Static analysis")
 php scripts/security-audit-check.php   # security gate: audits the whole lock (require + require-dev)
 ```
+
+## Static analysis — the real corpus
+
+Stated once here; every other surface (README, CLAUDE.md, `.claude/rules/`) points at this section instead of restating it.
+
+- `composer phpstan` (bare `vendor/bin/phpstan analyse`): level **9** over **`src/`, `scripts/` and `tests/`** — the three paths in `phpstan.neon`. The test surface is analysed, not exempt.
+- `composer phpcs` (bare `vendor/bin/phpcs`): **`src/`, `scripts/` and `tests/`** — the three `<file>` entries in `phpcs.xml` — under `<rule ref="PSR12"/>` plus `Squiz.Commenting.DocCommentAlignment`, with exactly three named relaxations: `PSR1.Files.SideEffects` excluded for `scripts/*` (CLI entry points), and on the `tests/*` surface only, `PSR1.Methods.CamelCapsMethodName` (the house rule mandates `test_snake_case_*` names) and `PSR1.Classes.ClassDeclaration.MultipleClasses` (in-file test doubles co-located with their only consumer).
+- CI (`.github/workflows/test.yml`) runs these same bare commands, so no local surface is narrower than CI. Both exit 0 here — measured 2026-12-23.
 
 ## Architecture
 
 - **Entry**: `src/HelloMetadataProvider.php` — implements the shared trio `ConfigurableInterface` + `LifecycleInterface` + `MetadataSourceInterface`; `configure()` applies the persisted `greeting`, and the metadata triad answers the `hello` fixture (`search('hello')` → `getDetails('hello')` → `['title' => $greeting]`, routed through the didactic `lookup()` the host never calls).
 - **Manifest**: `plugin.json` — `entry`, `settings.greeting` (default `"Hello, World"`, with `label`/`description` for the settings UI), `events: []`, `phlix_min_server_version`, `version` `0.1.2`.
 - **Package**: `composer.json` — PSR-4 `Phlix\PluginExample\` → `src/`, tests → `tests/`.
-- **Tests**: `tests/HelloMetadataProviderTest.php` (41 tests: the `configure()` absorb rule — string applied, missing/empty-string/non-string kept — the `search()` → `getDetails()` pair, a line-for-line pin of the README in-process demo, `lookup()`, `subscribedEvents()`, and the `onEnable()`/`onDisable()` no-ops), `tests/ManifestContractTest.php` (6 pins proving `plugin.json` is load-bearing: the `entry` class autoloads and is named, it implements the shipped contract trio, the `greeting` default mirrors the class constant, `events` matches the entry class's subscriptions, `type` round-trips through the shared manifest type enum, and `name` keeps the `phlix-plugin-` prefix), `tests/SecurityAuditCheckTest.php` (30 guard tests that execute `scripts/security-audit-check.php` and parse `.github/workflows/test.yml`), bootstrap `tests/bootstrap.php`; config `phpunit.xml`.
+- **Tests** (counts stated as methods / executed cases, measured live 2026-12-23 — providers expand under execution, so a bare "N tests" is always one of the two; re-derive with `grep -c 'public function test'` per file and `vendor/bin/phpunit --list-tests` at every roll): `tests/HelloMetadataProviderTest.php` (30 methods / 46 cases — two methods ride the 9-row `unusableGreetingSettings` provider: the `configure()` absorb rule — string applied, missing/empty-string/non-string kept — the `search()` → `getDetails()` pair, a line-for-line pin of the README in-process demo, `lookup()`, `subscribedEvents()`, and the `onEnable()`/`onDisable()` no-ops), `tests/ManifestContractTest.php` (6 methods / 6 cases proving `plugin.json` is load-bearing: the `entry` class autoloads and is named, it implements the shipped contract trio, the `greeting` default mirrors the class constant, `events` matches the entry class's subscriptions, `type` round-trips through the shared manifest type enum, and `name` keeps the `phlix-plugin-` prefix), `tests/SecurityAuditCheckTest.php` (35 methods / 35 cases that execute `scripts/security-audit-check.php` and parse `.github/workflows/test.yml`), bootstrap `tests/bootstrap.php`; config `phpunit.xml`. Suite total at this commit: 87 cases, 299 assertions.
 - **Scripts**: `scripts/security-audit-check.php` — `composer audit --locked --format=json` over the whole lock, findings labelled `[require]`/`[require-dev]`, blocking on advisories, corpus floored at `MIN_AUDITED_PACKAGES` 28 / `MIN_AUDITED_DEV_PACKAGES` 24; `scripts/add-headers.php` — idempotent `@copyright`/`@license` header insertion.
-- **Lint config**: `phpstan.neon` (level 9 over `src` and `scripts`), `phpcs.xml` (PSR-12 via `<rule ref="PSR12"/>` — PHPCS 4.x uses `ref`, not `name` — plus `Squiz.Commenting.DocCommentAlignment`, with `PSR1.Files.SideEffects` excluded for the `scripts/` entry points).
+- **Lint config**: `phpstan.neon` and `phpcs.xml` — level, corpus and named relaxations stated once under **Static analysis** above; do not restate them elsewhere.
 - **CI**: `.github/workflows/test.yml` runs install + phpunit + PHPStan + PHPCS on push to `master`/`main` and on PRs, and uploads the phpunit cobertura coverage report to Codacy from the `8.3` matrix leg only; a final `composer-audit` job runs `php scripts/security-audit-check.php`.
 
 ## Conventions
@@ -36,7 +44,18 @@ php scripts/security-audit-check.php   # security gate: audits the whole lock (r
 
 ## Known drift
 
-- None open. The historical legacy-namespace drift (`Phlix\Plugins\Contract\LifecycleInterface`) was retired in `355c445`. The offline contract stub `dev-stubs/LifecycleInterface.php` and the `interface_exists` fallback in `tests/bootstrap.php` were removed once `detain/phlix-shared` became a hard Composer dependency: `Phlix\Shared\Plugin\LifecycleInterface` now resolves solely from the autoloader, so there is no local stub to keep in sync.
+Doc-currency items open at this commit, each with the queue step that cures it. This list flips to "None open" only when the currency batch has landed — until then, "None open" would be a lie:
+
+- README.md:595, :598 restate the shared pin as `^0.59.0` while `composer.json` pins `^0.60.0` — cured by S-example-015.
+- README.md:593 anchors the floor lesson to what siblings `phlix-plugin-anilist`/`phlix-plugin-trakt` pin, a cross-repo fact that has since drifted — S-example-015.
+- `scripts/security-audit-check.php:154` and `tests/SecurityAuditCheckTest.php:106` carry "Measured 2026-12-02: 32 packages (5 require + 27 require-dev)" against a live lock of 31 (5 + 26) — S-example-023.
+- The 2026-12-16 dependency roll (`837e350`, `35fefe1`) has no CHANGELOG entry, breaking the changelog's declared roll ritual — S-example-023.
+- README's raw line-number cites into phlix-server (`PlaybackController.php:857`, `MediaScanner.php:3567`/`:3621`, `AuthManager.php:2807`, `MetadataManager.php:461`/`:628`) have drifted at server tip — S-example-018.
+- `CALIBER_LEARNINGS.md:8, :10` narrate the `^0.59.0` era in present tense — S-example-015.
+
+Closed at this commit: the three-way static-analysis scope disagreement and the unmeasured test counts — both now stated truthfully in this file (S-example-016).
+
+Historical: the legacy-namespace drift (`Phlix\Plugins\Contract\LifecycleInterface`) was retired in `355c445`. The offline contract stub `dev-stubs/LifecycleInterface.php` and the `interface_exists` fallback in `tests/bootstrap.php` were removed once `detain/phlix-shared` became a hard Composer dependency: `Phlix\Shared\Plugin\LifecycleInterface` now resolves solely from the autoloader, so there is no local stub to keep in sync.
 
 ## Git
 

@@ -407,8 +407,9 @@ plugins, not by this demo:
   and `phlix-plugin-lastfm` declare `workerman/http-client` under
   `require-dev` (omdb also declares `workerman/workerman` there;
   lastfm does not) — that is what lets
-  `composer phpstan` (level 9 over `src/`, as in this repo's
-  `phpstan.neon`) resolve `Workerman\Http\Client` without your
+  `composer phpstan` (level 9; the exact corpus this repo analyses is
+  stated once in `AGENTS.md`, §Static analysis) resolve
+  `Workerman\Http\Client` without your
   plugin shipping its own copy of the host's event loop.
 
 **The call budget — the host calls you per item, per source, on live

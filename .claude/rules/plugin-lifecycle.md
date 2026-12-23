@@ -10,4 +10,4 @@ paths:
 - Keep `onEnable()` cheap (store the container); do real work in the contract methods (`search()`/`getDetails()`/`getImages()`) or in listeners declared by `subscribedEvents()`.
 - The host drives metadata through `search()` → `getDetails()` / `getImages()`. `lookup(string $filePath)` is a didactic fixture helper the host never calls (`getDetails()` routes through it); gate fixtures on a constant like `FIXTURE_PATH`, never an inline literal.
 - Mirror new behavior in `plugin.json` (`entry`, `settings`, `events`) and add a test under `tests/`.
-- `src/` is gated by static analysis in CI: `composer phpstan` (level 9 via `phpstan.neon`) and `composer phpcs` (PSR-12 via `phpcs.xml`).
+- Static analysis gates more than `src/`: `composer phpstan` and `composer phpcs` run over the full corpus — the paths, level and every named relaxation are declared once in `AGENTS.md`, §Static analysis — the real corpus; `phpstan.neon` and `phpcs.xml` are the machine truth, and this rule deliberately does not restate their contents.
