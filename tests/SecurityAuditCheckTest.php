@@ -63,6 +63,12 @@ use PHPUnit\Framework\TestCase;
  *     and the literal `'audit'` must occur nowhere else in the script — an
  *     inline argv would leave the constant, and every assertion reading it,
  *     intact while auditing a different command (C2-review hole H2).
+ *  9. **The ignore doctrine is enforced, not rhetorical.** `config.audit.ignore`
+ *     is the gate's only escape hatch and its doctrine is a written reason per
+ *     entry: an ignored advisory whose entry carries no `ignoreReason` (absent,
+ *     empty or whitespace) exits 1 naming the entry, while an entry with a
+ *     reason passes identically and stays a loud non-blocking notice — both
+ *     arms pinned, so a fork of this template inherits the enforcement (S-example-012).
  *
  * ## Lineage port (example minors campaign, W-min39)
  *
@@ -695,10 +701,11 @@ PHP;
                 'advisories'         => [],
                 'ignored-advisories' => [
                     'vendor/unfixable' => [[
-                        'advisoryId' => 'PKSA-gggg-hhhh-iiii',
-                        'title'      => 'Denial of service',
-                        'cve'        => 'CVE-2026-00003',
-                        'severity'   => 'low',
+                        'advisoryId'   => 'PKSA-gggg-hhhh-iiii',
+                        'title'        => 'Denial of service',
+                        'cve'          => 'CVE-2026-00003',
+                        'severity'     => 'low',
+                        'ignoreReason' => 'Upstream is archived; no fixed release exists and the package is dev-only.',
                     ]],
                 ],
                 'unreachable-repositories' => [],
@@ -712,6 +719,109 @@ PHP;
             $result['output'],
         );
         self::assertStringContainsString('vendor/unfixable [require] locked at 3.1.0', $result['output']);
+        self::assertStringNotContainsString('::error::', $result['output']);
+    }
+
+    /**
+     * S-example-012 — the blocking arm: `config.audit.ignore` is the gate's only
+     * escape hatch and the doctrine is a WRITTEN REASON per entry. Composer
+     * omits `ignoreReason` entirely when the rule was a bare id, so a
+     * reasonless entry here is an unrecorded decision — and this repository is
+     * the template forks copy, so prose-only policing would inherit unenforced.
+     */
+    public function testAReasonlessIgnoredAdvisoryBlocks(): void
+    {
+        $lock = $this->lock(
+            self::MIN_PACKAGES,
+            self::MIN_DEV_PACKAGES,
+            ['vendor/unfixable' => ['scope' => 'runtime', 'version' => '3.1.0']],
+        );
+
+        $result = $this->runGate(
+            $this->payload([
+                'advisories'         => [],
+                'ignored-advisories' => [
+                    'vendor/unfixable' => [[
+                        'advisoryId' => 'PKSA-gggg-hhhh-iiii',
+                        'title'      => 'Denial of service',
+                        'cve'        => 'CVE-2026-00003',
+                        'severity'   => 'low',
+                    ]],
+                ],
+                'unreachable-repositories' => [],
+            ]),
+            $lock,
+        );
+
+        self::assertSame(1, $result['exit'], $result['output']);
+        self::assertStringContainsString(
+            '::error::1 ignored advisory carries no written reason'
+            . ' — an ignore without a reason is an unrecorded decision.',
+            $result['output'],
+        );
+        self::assertStringContainsString(
+            'vendor/unfixable [require] — [LOW] CVE-2026-00003 — Denial of service',
+            $result['output'],
+        );
+        self::assertStringContainsString('WITH A WRITTEN REASON', $result['output']);
+        self::assertStringNotContainsString('::notice::', $result['output']);
+    }
+
+    /**
+     * The whitespace-only reason is the same hole wearing a space: trim() is
+     * what separates a written reason from an empty one.
+     */
+    public function testAWhitespaceOnlyIgnoreReasonBlocksToo(): void
+    {
+        $lock = $this->lock(
+            self::MIN_PACKAGES,
+            self::MIN_DEV_PACKAGES,
+            ['vendor/unfixable' => ['scope' => 'runtime', 'version' => '3.1.0']],
+        );
+
+        $result = $this->runGate(
+            $this->payload([
+                'advisories'         => [],
+                'ignored-advisories' => [
+                    'vendor/unfixable' => [[
+                        'advisoryId'   => 'PKSA-gggg-hhhh-iiii',
+                        'title'        => 'Denial of service',
+                        'severity'     => 'low',
+                        'ignoreReason' => "   \t ",
+                    ]],
+                ],
+                'unreachable-repositories' => [],
+            ]),
+            $lock,
+        );
+
+        self::assertSame(1, $result['exit'], $result['output']);
+        self::assertStringContainsString('::error::1 ignored advisory carries no written reason', $result['output']);
+    }
+
+    /**
+     * The enforcement must read the field Composer 2.10 actually emits
+     * (`ignoreReason`, omitted when the rule carried no reason), not a
+     * field name this suite invented — a renamed payload key would make both
+     * behaviour arms pass against a shape no composer audit ever produces.
+     */
+    public function testTheReasonEnforcementReadsComposersIgnoreReasonField(): void
+    {
+        $source = (string) file_get_contents(self::SCRIPT);
+
+        self::assertMatchesRegularExpression(
+            "/const IGNORE_REASON_FIELD = 'ignoreReason';/",
+            $source,
+            'The gate must declare the composer payload field it enforces as a constant '
+            . 'so this test can pin it, and the value must be the key composer audit emits.',
+        );
+
+        self::assertStringContainsString(
+            'IGNORE_REASON_FIELD',
+            $this->functionBody($source, 'ignoreReason'),
+            'ignoreReason() must read the declared constant, not a re-typed literal that '
+            . 'could drift from the payload field while both behaviour arms stay green.',
+        );
     }
 
     // -----------------------------------------------------------------------

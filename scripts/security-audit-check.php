@@ -42,7 +42,11 @@
  *     actioned is acknowledged in `composer.json` under `config.audit.ignore`
  *     with a written reason, which this script then reports as a loud IGNORED
  *     notice. That is an explicit, reviewable, in-repo decision — the opposite
- *     of a flag that quietly excludes most of the lock.
+ *     of a flag that quietly excludes most of the lock. The reason is enforced,
+ *     not requested: composer surfaces it to the payload as `ignoreReason`, and
+ *     an ignored advisory carrying none is an unrecorded decision, so it blocks.
+ *     A doctrine policed only by prose is inherited unpoliced by every fork of
+ *     this template.
  *
  * There is deliberately **no baseline file and no ignore list in this script**.
  * The only way to pass an advisory is to fix it or to acknowledge it in
@@ -59,6 +63,7 @@
  * | security advisory (any scope) | **BLOCKING** — exit 1                     |
  * | abandoned package             | ADVISORY — loud `::warning::`, exit 0     |
  * | advisory ignored via config   | ADVISORY — loud `::notice::`, exit 0      |
+ * |   ... with no written reason  | **BLOCKING** — exit 1 (S-example-012)     |
  * | unreachable advisory repo     | **BLOCKING** — exit 1 (audited nothing)   |
  * | missing / unparseable JSON    | **BLOCKING** — exit 1                     |
  * | corpus below its floor        | **BLOCKING** — exit 1 (audited too little)|
@@ -120,6 +125,15 @@ const MIN_COMPOSER_VERSION = '2.4.0';
  * audit ever ran.
  */
 const AUDIT_ARGUMENTS = ['audit', '--locked', '--format=json', '--no-interaction'];
+
+/**
+ * The key Composer 2.10+ copies onto an ignored-advisory entry when the
+ * `config.audit.ignore` rule carried a written reason, and omits entirely when
+ * it did not. Declared as a constant so
+ * {@see \Phlix\PluginExample\Tests\SecurityAuditCheckTest} can assert the
+ * enforcement reads the real payload field rather than pattern-matching prose.
+ */
+const IGNORE_REASON_FIELD = 'ignoreReason';
 
 /**
  * Floor for the total number of locked packages the audit covers.
@@ -466,6 +480,30 @@ function collectPackages(mixed $section): array
 function stringField(array $data, string $key, string $default = ''): string
 {
     return is_string($data[$key] ?? null) ? (string) $data[$key] : $default;
+}
+
+/**
+ * The written reason an ignored-advisory entry carries, or '' when it carries
+ * none.
+ *
+ * `config.audit.ignore` entries may be a bare advisory id / package name (no
+ * reason — Composer then omits `ignoreReason` from the payload entirely), a
+ * string value (the reason — Composer emits it as a string), or a rule object
+ * (Composer emits it as a string or omits it). A non-string value can only
+ * come from a hand-edited payload, and a reason that is not a sentence is no
+ * reason at all: both count as missing.
+ *
+ * @param array<array-key, mixed> $entry
+ */
+function ignoreReason(array $entry): string
+{
+    $value = $entry[IGNORE_REASON_FIELD] ?? null;
+
+    if (is_string($value)) {
+        return trim($value);
+    }
+
+    return '';
 }
 
 /**
@@ -907,6 +945,49 @@ if ($unreachable !== []) {
 // ---------------------------------------------------------------------------
 
 $ignored = normaliseAdvisoryMap($payload['ignored-advisories'] ?? []);
+
+// ---------------------------------------------------------------------------
+// The config.audit.ignore doctrine: an acknowledged advisory carries a
+// WRITTEN REASON. The reason is what makes the entry a reviewable decision
+// instead of a silent exclusion — an ignore without one is an unrecorded
+// decision, and this is the template every fork copies, so the prose alone
+// would inherit unenforced. Cannot-measure must fail, never pass: the same
+// rule as the corpus floor. (S-example-012, finding example-039.)
+// ---------------------------------------------------------------------------
+
+$reasonless = [];
+
+foreach ($ignored as $package => $entries) {
+    foreach ($entries as $entry) {
+        if (ignoreReason($entry) === '') {
+            $reasonless[] = sprintf(
+                '%s [%s] — %s',
+                $package,
+                scopeOf($package, $corpus),
+                describeAdvisory($entry),
+            );
+        }
+    }
+}
+
+if ($reasonless !== []) {
+    fail(
+        sprintf(
+            '%d ignored %s carr%s no written reason — an ignore without a reason is an unrecorded decision.',
+            count($reasonless),
+            count($reasonless) === 1 ? 'advisory' : 'advisories',
+            count($reasonless) === 1 ? 'ies' : 'y',
+        ),
+        ...array_merge($reasonless, [
+            'config.audit.ignore is the gate\'s only escape hatch, and the doctrine is that',
+            'every entry under it is acknowledged in composer.json WITH A WRITTEN REASON, so it',
+            'is committed, diffed and reviewed. This gate enforces that instead of only asking',
+            'for it: a fork of this template inherits the enforcement, not just the prose.',
+            'Give each entry a reason ("advisoryId": "why it cannot be actioned"), or remove',
+            'it and fix the advisory. Do not disable this gate and do not restore --no-dev.',
+        ]),
+    );
+}
 
 if ($ignored !== []) {
     annotate(
