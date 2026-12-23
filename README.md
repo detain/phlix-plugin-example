@@ -625,8 +625,8 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    (AGENTS.md names it the single source of truth, so it is not
    restated here) and covers the *build-time* contracts —
    `MetadataSourceInterface` exists in shared since v0.15.0 and
-   `ConfigurableInterface` since v0.18.0, both far below any constraint
-   this template has ever shipped — while `phlix_min_server_version`
+   `ConfigurableInterface` since v0.18.0, both far below the pin this
+   repo ships today (see `composer.json`) — while `phlix_min_server_version`
    speaks about the *running* server: a plugin compiled against a recent
    shared may only claim an older floor if the server-side seams it calls
    were actually shipped there. The `events` aliases you may declare there
