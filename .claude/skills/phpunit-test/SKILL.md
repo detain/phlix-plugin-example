@@ -12,12 +12,12 @@ Adds a PHPUnit `^12.5` test file under `tests/` that is byte-for-byte consistent
 
 - **Every test file starts with `<?php`, a blank line, the `@copyright`/`@license` file docblock, then `declare(strict_types=1);`** — the header every file under `tests/` carries and `scripts/add-headers.php` inserts. No exceptions.
 - **Test namespace is `Phlix\PluginExample\Tests\`** (PSR-4 → `tests/`, see `composer.json` `autoload-dev`). The class under test lives in `Phlix\PluginExample\` (→ `src/`).
-- **Use `assertSame()`, not `assertEquals()`.** Value assertions in the suite are `assertSame()` for exact type-strict comparison (`assertNull()` only for the void lifecycle hooks, `assertCount()` only for a size check).
+- **Use `assertSame()`, not `assertEquals()`.** Value assertions in the suite are `assertSame()` for exact type-strict comparison (`assertCount()` only for a size check; the void lifecycle hooks take no `assertNull()` — call the hook and `$this->addToAssertionCount(1)`, since `: void` is enforced by PHP itself).
 - **Test classes are `final`** and extend `PHPUnit\Framework\TestCase`.
 - **Test methods use `test_snake_case` naming** (e.g. `test_returns_hello_world_for_known_fixture_path`), return `: void`, and take no arguments unless fed by a `#[DataProvider]` attribute (the `configure()` absorb cases use one).
 - **Reference fixtures via the class constant** `HelloMetadataProvider::FIXTURE_PATH` — NEVER hardcode the fixture path. For deliberately-unknown paths an inline literal is fine.
 - **Do NOT edit `phpunit.xml` or `tests/bootstrap.php`.** The bootstrap only requires `vendor/autoload.php` — `detain/phlix-shared` is a hard Composer dependency, so the real `Phlix\Shared\*` contracts always resolve and there is no `dev-stubs/` fallback. Touching either is out of scope for this skill.
-- **`tests/SecurityAuditCheckTest.php` and `tests/ManifestContractTest.php` are guard tests, not templates.** Both use camelCase `testDescription()` names by design; plugin tests keep the `test_snake_case` style below.
+- **`tests/SecurityAuditCheckTest.php` and `tests/ManifestContractTest.php` are guard tests, not templates.** Only `SecurityAuditCheckTest` is the sanctioned camelCase exception (`testDescription()` names by design, per `.claude/rules/testing-patterns.md`); `ManifestContractTest` follows the repo's `test_snake_case_*` rule like plugin tests do. New plugin tests keep the `test_snake_case` style below.
 
 ## Instructions
 
