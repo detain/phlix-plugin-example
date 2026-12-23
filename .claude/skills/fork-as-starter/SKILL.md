@@ -53,6 +53,8 @@ Uses NsSuffix from Step 1 for `entry`.
     "signature": null
 }
 ```
+**The `settings` object is pinned by the suite you keep in Step 4.** The retained `tests/ManifestContractTest.php` ships `test_manifest_greeting_default_mirrors_the_class_constant`, which demands a `settings.greeting` object with a string `default` equal to a `DEFAULT_GREETING` constant on the entry class — both of which the literal `{ }` above deletes. Ship one of two choices, never a mix: **(a)** keep a greeting-equivalent setting whose `default` is mirrored by a private constant on `<NewClass>` (the reference shape), or **(b)** rewrite that pin to your fork's real settings/constant, or drop it when you ship `"settings": { }`. Step 2 blanked to `{ }` plus Step 4's untouched pin reddens the fork's first `phpunit` run.
+
 Keep `events: []` unless the plugin subscribes to PSR-14 events. Pick `<NewClass>` (e.g. `TmdbMetadataProvider`) — you create this file in Step 3. The shipped `phlix_min_server_version` `1.2.0` is this template's honest floor (its registration and `configure()` seams both first land in server v1.2.0) — for your fork, re-derive it rather than copying it: run `git describe --contains <feature-sha>` against `phlix-server` for every server feature you depend on and keep the oldest tag those return (README **Fork as a starter** step 2). Verify: `name` starts with `phlix-plugin-` and `entry` matches `Phlix\Plugin<NsSuffix>\<NewClass>`.
 
 ### Step 3 — Rewrite the class under `src/`
@@ -135,7 +137,7 @@ final class <NewClass> implements ConfigurableInterface, LifecycleInterface, Met
     }
 }
 ```
-Rules carried from the example: the `@copyright`/`@license` file docblock before `declare(strict_types=1);`, `final` class, one class per file, constructor defaults only — the host does NOT dependency-inject: persisted settings arrive through `configure()` and the container through `onEnable()` — the shared contracts from `detain/phlix-shared` (`Phlix\Shared\Plugin\LifecycleInterface` is the only lifecycle contract — there is no other namespace). `PluginLoader::enable()` registers the entry into the metadata `SourceRegistry` only when it is `instanceof MetadataSourceInterface`, so a fork that drops it installs and enables but is never consulted. The reference's `lookup()` is a didactic helper the host never calls — drop it, or keep it only as a fixture helper behind `getDetails()`. Reference any test fixture via a `public const` on the class, never a hardcoded literal. Copy the PHPDoc `@param`/`@return` shapes from `src/HelloMetadataProvider.php` so `composer phpstan` (level 9) stays green. Verify the new file passes `php -l`.
+Rules carried from the example: the `@copyright`/`@license` file docblock before `declare(strict_types=1);`, `final` class, one class per file, constructor defaults only — the host does NOT dependency-inject: persisted settings arrive through `configure()` and the container through `onEnable()` — the shared contracts from `detain/phlix-shared` (`Phlix\Shared\Plugin\LifecycleInterface` is the only lifecycle contract — there is no other namespace). `PluginLoader::enable()` registers the entry into the metadata `SourceRegistry` only when it is `instanceof MetadataSourceInterface`, so a fork that drops it installs and enables but is never consulted. The reference's `lookup()` is a didactic helper the host never calls — drop it, or keep it only as a fixture helper behind `getDetails()`. Reference any test fixture via a `public const` on the class, never a hardcoded literal. Copy the PHPDoc `@param`/`@return` shapes from `src/HelloMetadataProvider.php` so `composer phpstan` (level 9) stays green. If you chose Step 2 option (a), mirror the setting default in a `private const` on the class — the retained `ManifestContractTest` pin asserts the pair. Verify the new file passes `php -l`.
 
 ### Step 4 — Replace the suite under `tests/`
 Uses namespace + class from Steps 1–3. `git mv tests/HelloMetadataProviderTest.php` to the new test file under `tests/` and rewrite:
@@ -165,7 +167,7 @@ final class <NewClass>Test extends TestCase
 }
 ```
 Keep `phpunit.xml` and `tests/bootstrap.php` as-is (`bootstrap="tests/bootstrap.php"`, suite dir `tests`, coverage `src`). Test method names use `snake_case` matching the existing suite (`test_returns_..._for_...`). The suite is three test files plus the bootstrap — handle the other two too:
-- `tests/ManifestContractTest.php`: keep it, renaming its namespace and the `HelloMetadataProvider` references to `<NewClass>` — it pins that `plugin.json` `entry` resolves and implements all three shared contracts, and that a settings default mirrors its class constant.
+- `tests/ManifestContractTest.php`: keep it, renaming its namespace and the `HelloMetadataProvider` references to `<NewClass>` — it pins that `plugin.json` `entry` resolves and implements all three shared contracts, and that a settings default mirrors its class constant. The greeting-mirror pin must agree with what you shipped in Step 2: leave it asserting the mirrored pair only under option (a); under option (b) rewrite it to your fork's real settings/constant (same mirror relationship, your keys and names) or drop it — an unmodified pin over `"settings": { }` fails on the fork's first run.
 - `tests/SecurityAuditCheckTest.php`: **keep it** (rename only its namespace), together with `scripts/security-audit-check.php` and the `composer-audit` job in `.github/workflows/test.yml` — that trio is the estate's whole-lock audit gate, and the guard test reddens the build if you neuter it.
 
 Verify: `grep -R "HelloMetadataProvider\|PluginExample" tests/ src/` returns nothing.
@@ -193,9 +195,9 @@ Replace `phlix-plugin-example` / `HelloMetadataProvider` / `PluginExample` / the
 **Actions taken:**
 1. Tokens: slug `phlix-plugin-tmdb`, NsSuffix `Tmdb`, class `TmdbMetadataProvider`. Confirm with user.
 2. `composer.json` → name `detain/phlix-plugin-tmdb`, PSR-4 `Phlix\PluginTmdb\` → `src/`, dev `Phlix\PluginTmdb\Tests\` → `tests/`.
-3. `plugin.json` → name `phlix-plugin-tmdb`, version `0.1.0`, entry `Phlix\PluginTmdb\TmdbMetadataProvider`, settings adds an `api_key` string.
+3. `plugin.json` → name `phlix-plugin-tmdb`, version `0.1.0`, entry `Phlix\PluginTmdb\TmdbMetadataProvider`, settings adds an `api_key` declared `"type": "string", "required": true, "secret": true, "default": null` — a secret never carries a real key as `default`; the manifest ships in your public archive (README **Settings & secrets**).
 4. `git mv` the entry class under `src/` to the new name; rewrite namespace `Phlix\PluginTmdb`, class `final class TmdbMetadataProvider implements ConfigurableInterface, LifecycleInterface, MetadataSourceInterface`, `SOURCE_NAME = 'tmdb'`.
-5. `git mv` the test file under `tests/` to match; namespace `Phlix\PluginTmdb\Tests`; repoint `ManifestContractTest` at `TmdbMetadataProvider`; rename `SecurityAuditCheckTest`'s namespace only.
+5. `git mv` the test file under `tests/` to match; namespace `Phlix\PluginTmdb\Tests`; repoint `ManifestContractTest` at `TmdbMetadataProvider` and rewrite its greeting-mirror pin to the fork's `api_key` (or drop it — a null-default secret has no mirrored constant to assert); rename `SecurityAuditCheckTest`'s namespace only.
 6. Re-pin both audit floors (script + guard test) from the new lock; re-parameterize the `@copyright` line in `scripts/add-headers.php`.
 7. `composer dump-autoload && vendor/bin/phpunit`.
 
@@ -205,6 +207,7 @@ Replace `phlix-plugin-example` / `HelloMetadataProvider` / `PluginExample` / the
 
 - **`PHP Fatal error: Interface "Phlix\Shared\Plugin\LifecycleInterface" not found`** → `detain/phlix-shared` is not installed. Run `composer install` and confirm `ls vendor/detain/phlix-shared`. Do not add a local stub or an `interface_exists` guard — the package is a hard dependency.
 - **`testFloorsMatchTheScript` or the audit-floor test fails** → you re-pinned one copy of the floors but not the other, or skipped the re-measure. Fix per Step 5.
+- **`test_manifest_greeting_default_mirrors_the_class_constant` reddens the fork's first run** → Step 2 shipped `"settings": { }` (or settings without a mirrored default) while Step 4 kept the reference mirror pin untouched. Fix per Step 2/Step 4: keep a greeting-equivalent default mirrored by a constant, or rewrite the pin to your fork's real settings/constant.
 - **`Class "Phlix\Plugin<NsSuffix>\<NewClass>" not found`** in tests → you renamed `src/`/`composer.json` but skipped `composer dump-autoload`. Run it (Step 6). If still failing, `grep -R "namespace " src/ tests/` and confirm both equal the PSR-4 prefix in `composer.json`.
 - **`No tests executed`** → test file class is not `final class <NewClass>Test extends TestCase` or its namespace doesn't match `autoload-dev`. Confirm `Phlix\Plugin<NsSuffix>\Tests` in both `composer.json` and the test file.
 - **phpunit passes but the host can't load the plugin** → `plugin.json` `entry` FQCN doesn't match the real class, or `name` lacks the `phlix-plugin-` prefix. Re-check Step 2 against the class file from Step 3.
