@@ -19,6 +19,7 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
 - Reference fixtures via a class constant (e.g. `self::FIXTURE_PATH`), never a hardcoded literal inside `lookup()`.
 - **API keys come from the host's secret seam, never from code.** Declare them in `plugin.json` as `"secret": true` with `"default": null` and read them only via `ConfigurableInterface::configure()` — a key literal in `src/`, a real key as a manifest default, or a settings value written raw to a log all violate the README's **"Settings & secrets"** rules (`phlix-plugin-omdb` is the reference).
 - **Any real upstream call: https, explicit timeout, TLS verification enabled** (`Workerman\Http\Client` with `'timeout'`), and redact key-bearing URLs/errors before logging — see README **"Outbound calls"**.
+- **Any in-memory memoization MUST be bounded — TTL plus a hard entry cap.** Phlix runs as a resident-memory Workerman process and the entry instance lives as long as the worker, so a bare `private array $cache = []` is a leak: it grows with every distinct query and never dies. And do not assume the host caches for you: its `metadata.cache_ttl_hours` freshness gate covers the stored payload on the built-in provider path, while the plugin leg (`PluginSourceConsultation::consult()`) re-drives `search()`/`getDetails()` live on every consult. See **Caching for resident workers** below and the README section of the same name.
 - Do NOT edit `plugin.json`, `composer.json`, or write tests as part of this skill — those are separate tasks.
 
 ## Instructions
@@ -194,6 +195,57 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
    php -r "require 'vendor/autoload.php'; var_dump(class_exists('Phlix\\PluginExample\\<ClassName>'));"
    ```
    Expect `bool(true)`. Then run the suite to confirm nothing broke: `vendor/bin/phpunit`.
+
+## Caching for resident workers
+
+The host's `search()`→`getDetails()` consult leg is uncached per call: `PluginSourceConsultation::consult()` re-drives both live on every consult, and `getImages()` normally hits the same upstream again. The server's `metadata.cache_ttl_hours` freshness gate (`MetadataCachePolicy`, default 24h) protects the *stored per-item payload* on the built-in provider path — it is not your plugin's response cache, and a forced refresh bypasses it. So a scaffolded provider that re-fetches upstream on every consult pays full rate-limit cost per item, per source, per pass.
+
+Reuse is the cheap half of the budget — but the worker is resident. Phlix runs under Workerman as a long-lived process and your entry instance lives inside it from `onEnable()` to `onDisable()`; an unbounded `private array $cache = []` keyed by query/URL grows with every distinct string the library has ever asked about and is never reclaimed until the process dies. That is a memory leak, not a cache. Bound it on both axes:
+
+```php
+private const CACHE_TTL_SEC = 3600.0;
+
+private const CACHE_MAX_ENTRIES = 512;
+
+/** @var array<string, array{0: array<string, mixed>, 1: float}> key => [payload, fetchedAt] */
+private array $cache = [];
+
+/**
+ * @param callable(): array<string, mixed> $fetch The upstream leg.
+ *
+ * @return array<string, mixed>
+ */
+private function cached(string $key, callable $fetch): array
+{
+    $now = microtime(true);
+    $hit = $this->cache[$key] ?? null;
+
+    if ($hit !== null && $now - $hit[1] < self::CACHE_TTL_SEC) {
+        // LRU touch: PHP arrays preserve insertion order, so re-inserting
+        // the hit moves it to the back and the front stays least-recently-used.
+        unset($this->cache[$key]);
+        $this->cache[$key] = $hit;
+
+        return $hit[0];
+    }
+
+    unset($this->cache[$key]); // expired: drop it before refetching.
+
+    $payload = $fetch();
+    $this->cache[$key] = [$payload, $now];
+
+    if (count($this->cache) > self::CACHE_MAX_ENTRIES) {
+        $oldest = array_key_first($this->cache);
+        if ($oldest !== null) {
+            unset($this->cache[$oldest]);
+        }
+    }
+
+    return $payload;
+}
+```
+
+The TTL is what keeps the cache from freezing stale data (without it a URL fetched once answers forever, silently defeating the operator's freshness policy); the entry cap is what keeps it from leaking. Key on the upstream identity (e.g. `md5($url)`), size the TTL below the host's 24h default, and clear `$this->cache` in `onDisable()` so an enable → disable cycle leaves the worker as it found it. `phlix-plugin-myanimelist`'s `MyanimelistTransport` is the estate reference for this shape (TTL 3600s, 512-entry LRU cap, per-entry byte cap, short negative cache for 404s). Caching does not replace the README's top-K rule from the call budget: return only the few best `search()` candidates — a memoized wide response is cheap to rebuild, never cheap to build.
 
 ## Examples
 

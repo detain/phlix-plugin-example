@@ -435,6 +435,89 @@ auto-match path takes the first hit per source, so return only top-K
 candidates from `search()` — every extra row is fetch/serialize cost
 the host discards.
 
+**Caching for resident workers.** The cushion named above is the host's,
+not yours. `MetadataManager::hasRecentMetadata()` skips a re-fetch of an
+item whose `metadata_refreshed_at` stamp is inside the live
+`metadata.cache_ttl_hours` window — a value owned by `MetadataCachePolicy`
+(shipped default 24 hours, clamped 1..8760, re-read from the settings
+store at every check so an operator's change lands without a restart) —
+and a forced refresh (`$force`) bypasses even that. What it gates is the
+stored per-item payload on the built-in provider path. The plugin leg
+does not ride it: `PluginSourceConsultation::consult()` drives `search()`
+and then `getDetails()` live on every consult (`:90`, `:100`), and
+`getImages()` is the third contract leg a real fork normally answers from
+the same upstream fetch. So the same title consulted twice in one pass is
+two upstream round-trips unless *you* memoize — reuse is the cheap half
+of the budget, and one upstream call can feed all three legs.
+
+Memoize, but bound it. Phlix runs as a resident-memory Workerman process
+(the HTTP pool alone defaults to 14 workers) and your plugin instance
+lives as long as the worker does: `PluginLoader` hands it to
+`SourceRegistry` on enable and only lets go on disable. A bare
+`private array $cache = []` therefore never dies — it grows with every
+distinct query the library has ever asked, and worker RSS climbs until
+the process is killed. The safe shape is a TTL *and* a hard entry cap:
+
+```php
+private const CACHE_TTL_SEC = 3600.0;
+
+private const CACHE_MAX_ENTRIES = 512;
+
+/** @var array<string, array{0: array<string, mixed>, 1: float}> key => [payload, fetchedAt] */
+private array $cache = [];
+
+/**
+ * @param callable(): array<string, mixed> $fetch The upstream leg.
+ *
+ * @return array<string, mixed>
+ */
+private function cached(string $key, callable $fetch): array
+{
+    $now = microtime(true);
+    $hit = $this->cache[$key] ?? null;
+
+    if ($hit !== null && $now - $hit[1] < self::CACHE_TTL_SEC) {
+        // LRU touch: PHP arrays preserve insertion order, so re-inserting
+        // the hit moves it to the back and the front stays least-recently-used.
+        unset($this->cache[$key]);
+        $this->cache[$key] = $hit;
+
+        return $hit[0];
+    }
+
+    unset($this->cache[$key]); // expired: drop it before refetching.
+
+    $payload = $fetch();
+    $this->cache[$key] = [$payload, $now];
+
+    if (count($this->cache) > self::CACHE_MAX_ENTRIES) {
+        $oldest = array_key_first($this->cache);
+        if ($oldest !== null) {
+            unset($this->cache[$oldest]);
+        }
+    }
+
+    return $payload;
+}
+```
+
+Both numbers are load-bearing, and they fail differently. Drop the TTL
+and the cache silently defeats the operator's freshness policy — a URL
+fetched once is served forever, which is a provider that never changes.
+Drop the cap and the map becomes the leak this section is about. Size
+your TTL *below* the host's 24-hour default so plugin memory is never the
+reason an item looks stale, key on the upstream identity (a hash of the
+request URL, as `phlix-plugin-myanimelist`'s `MyanimelistTransport`
+does — `CACHE_TTL_SEC` 3600, `CACHE_MAX_ENTRIES` 512, plus a per-entry
+byte cap and a short negative cache for 404s) rather than on a raw user
+string, and release the map in `onDisable()` so an enable → disable
+cycle leaves the worker exactly as it found it — the same symmetry the
+host's own `SourceRegistry` is written to.
+
+Bounded caching does not retire the top-K rule above: it makes a wide
+`search()` response cheap to *rebuild*, never cheap to build, and the
+first consult of a pass still pays full price for every row you return.
+
 ## Events
 
 The host dispatches PSR-14 events (`psr/event-dispatcher`; in
