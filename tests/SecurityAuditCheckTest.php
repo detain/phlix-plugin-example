@@ -48,8 +48,9 @@ use PHPUnit\Framework\TestCase;
  *     a clean run, so the printed size is checked against an independent count,
  *     and both floors are driven to failure.
  *  5. **Cannot-measure fails.** Missing lock, unparseable lock, missing payload,
- *     empty payload, unparseable payload, unrecognised payload shape and an
- *     unreachable advisory repository each exit 1 rather than passing.
+ *     empty payload, unparseable payload, unrecognised payload shape, a payload
+ *     missing its unreachable-repositories key and an unreachable advisory
+ *     repository each exit 1 rather than passing.
  *  6. **The blocking/advisory split holds.** Abandonment and config-ignored
  *     advisories are loud but non-blocking; a real advisory blocks even when
  *     they are present, so the advisory half cannot become decorative.
@@ -393,7 +394,10 @@ PHP;
         $runtime = self::MIN_PACKAGES;
         $dev     = self::MIN_DEV_PACKAGES;
 
-        $result = $this->runGate($this->payload(['advisories' => []]), $this->lock($runtime, $dev));
+        $result = $this->runGate(
+            $this->payload(['advisories' => [], 'unreachable-repositories' => []]),
+            $this->lock($runtime, $dev),
+        );
 
         self::assertSame(0, $result['exit'], $result['output']);
         self::assertStringContainsString(
@@ -436,7 +440,7 @@ PHP;
             'the repo lock must clear the require-dev floor the gate enforces',
         );
 
-        $result = $this->runGate($this->payload(['advisories' => []]));
+        $result = $this->runGate($this->payload(['advisories' => [], 'unreachable-repositories' => []]));
 
         self::assertSame(0, $result['exit'], $result['output']);
         self::assertStringContainsString(
@@ -536,6 +540,7 @@ PHP;
 
         $result = $this->runGate(
             $this->payload([
+                'unreachable-repositories' => [],
                 'advisories' => [
                     'squizlabs/php_codesniffer' => [[
                         'advisoryId'       => 'PKSA-vvvv-wwww-xxxx',
@@ -574,6 +579,7 @@ PHP;
 
         $result = $this->runGate(
             $this->payload([
+                'unreachable-repositories' => [],
                 'advisories' => [
                     'vendor/runtime-thing' => [[
                         'advisoryId'       => 'PKSA-aaaa-bbbb-cccc',
@@ -606,7 +612,10 @@ PHP;
             ['squizlabs/php_codesniffer' => ['scope' => 'dev', 'version' => '4.0.4']],
         );
 
-        $result = $this->runGate($this->payload(['advisories' => [], 'abandoned' => []]), $lock);
+        $result = $this->runGate(
+            $this->payload(['advisories' => [], 'abandoned' => [], 'unreachable-repositories' => []]),
+            $lock,
+        );
 
         self::assertSame(0, $result['exit'], $result['output']);
         self::assertStringContainsString('Security audit passed.', $result['output']);
@@ -629,6 +638,7 @@ PHP;
             $this->payload([
                 'advisories' => [],
                 'abandoned'  => ['fgrosse/phpasn1' => '', 'web-auth/metadata-service' => 'web-auth/webauthn-lib'],
+                'unreachable-repositories' => [],
             ]),
             $lock,
         );
@@ -653,6 +663,7 @@ PHP;
 
         $result = $this->runGate(
             $this->payload([
+                'unreachable-repositories' => [],
                 'advisories' => [
                     'vendor/broken' => [[
                         'advisoryId' => 'PKSA-dddd-eeee-ffff',
@@ -690,6 +701,7 @@ PHP;
                         'severity'   => 'low',
                     ]],
                 ],
+                'unreachable-repositories' => [],
             ]),
             $lock,
         );
@@ -762,6 +774,17 @@ PHP;
 
         self::assertSame(1, $result['exit'], $result['output']);
         self::assertStringContainsString('has no "advisories" key', $result['output']);
+    }
+
+    public function testAPayloadWithoutAnUnreachableRepositoriesKeyFails(): void
+    {
+        $result = $this->runGate(
+            $this->payload(['advisories' => []]),
+            $this->lock(self::MIN_PACKAGES, self::MIN_DEV_PACKAGES),
+        );
+
+        self::assertSame(1, $result['exit'], $result['output']);
+        self::assertStringContainsString('has no "unreachable-repositories" key', $result['output']);
     }
 
     public function testAMissingComposerBinaryFailsInsteadOfSkipping(): void

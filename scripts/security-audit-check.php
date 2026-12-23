@@ -874,7 +874,16 @@ $payload = decodePayload($raw, $origin);
 // Same rule as the corpus floor: cannot-measure must fail, never pass.
 // ---------------------------------------------------------------------------
 
-$unreachable = toStringList($payload['unreachable-repositories'] ?? []);
+if (!array_key_exists('unreachable-repositories', $payload)) {
+    fail(
+        sprintf('Audit payload from %s has no "unreachable-repositories" key.', $origin),
+        'composer audit --format=json always emits one, so this is not a composer audit',
+        'payload and the gate cannot tell whether every advisory repository was reachable.',
+        'Failing rather than assuming "all repositories were reachable".',
+    );
+}
+
+$unreachable = toStringList($payload['unreachable-repositories']);
 
 if ($unreachable !== []) {
     $names = [];
