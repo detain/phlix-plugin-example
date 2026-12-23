@@ -56,8 +56,10 @@ The host drives this plugin through three contracts, all implemented:
 
 Through the triad, the reference source is `example`
 (`sourceName()`, the slug an admin adds to a
-`metadata.provider_priority` list), it is registered for `movie`
-items (`supportedMediaTypes()`), and its methods answer as follows:
+`metadata.provider_priority` list — priority only orders the
+consults; enabling the plugin is what admits per-item calls), it is
+registered for `movie` items (`supportedMediaTypes()`), and its
+methods answer as follows:
 
 - `search('hello')` returns `[['id' => 'hello', 'title' => 'Hello, World']]`
   — the fixture, best-match first; any other query returns `[]`.
@@ -415,7 +417,9 @@ source: `PluginSourceConsultation::consult()`
 (`phlix-server/src/Media/Metadata/Resolution/PluginSourceConsultation.php:82-115`)
 walks `orderedSources()` (`:133-150`), which runs the
 `metadata.provider_priority` list first and then continues through
-**every remaining registered source** of the item's media type.
+**every remaining registered source** of the item's media type —
+priority orders, enable admits: a registered+enabled source is
+consulted even when no priority list names it.
 Those consults ride the resolution and match paths —
 `MovieMetadataResolver`/`SeriesMetadataResolver`, the once-per-item
 `PluginMetadataEnricher`, and matching driven from the HTTP
@@ -426,7 +430,10 @@ gate (`src/Media/Metadata/MetadataManager.php:461`, `:628` —
 `metadata.cache_ttl_hours`, shipped default 24 hours) — and a forced
 refresh (`$force`) bypasses even that. Budget every upstream call
 like a rate-limited API must survive a whole-library pass, not just
-one detail page.
+one detail page. Result volume rides the same budget: the host's
+auto-match path takes the first hit per source, so return only top-K
+candidates from `search()` — every extra row is fetch/serialize cost
+the host discards.
 
 ## Events
 

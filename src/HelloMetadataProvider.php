@@ -64,8 +64,9 @@ use Psr\Container\ContainerInterface;
  *   Real plugins that need a container should store it as a property.
  * - {@see subscribedEvents()} returns an empty array; this plugin does
  *   not listen for PSR-14 events. A real metadata provider can leave
- *   this empty too — `Phlix\Media\Metadata\MetadataManager` invokes
- *   providers directly rather than via the PSR-14 dispatcher.
+ *   this empty too — the host consult path
+ *   (`Phlix\Media\Metadata\Resolution\PluginSourceConsultation::consult()`)
+ *   invokes providers directly rather than via the PSR-14 dispatcher.
  *
  * ## Provenance
  *
@@ -89,7 +90,10 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
 
     /**
      * Canonical source name the host keys this source on — the value an
-     * admin adds to a `metadata.provider_priority` list to consult it.
+     * admin adds to a `metadata.provider_priority` list to order its
+     * consults. Priority only orders: enabling the plugin is what
+     * admits per-item calls, and a registered+enabled source is
+     * consulted even when no priority list names it.
      * It is persisted ordering data, so it must stay stable once a
      * plugin is installed; forkers rename it to their own unique slug.
      */
@@ -220,10 +224,10 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
     /**
      * Returns the PSR-14 listener subscriptions this plugin wants.
      *
-     * Metadata providers are invoked synchronously by
-     * `Phlix\Media\Metadata\MetadataManager` and therefore do not need
-     * to subscribe to playback or library events. Returning an empty
-     * array keeps the loader happy.
+     * Metadata providers are invoked synchronously by the host consult
+     * path (`Phlix\Media\Metadata\Resolution\PluginSourceConsultation`)
+     * and therefore do not need to subscribe to playback or library
+     * events. Returning an empty array keeps the loader happy.
      *
      * @return array<class-string, string|callable> Always empty for the
      *     reference plugin.
@@ -274,6 +278,10 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      * {@see getImages()}. The reference source recognises exactly one
      * query — the fixture id `hello` — and ranks the fixture first;
      * every other query yields zero matches.
+     *
+     * Result volume is a budget too: the host's auto-match path takes
+     * the first hit per source, so return only top-K candidates —
+     * every extra row costs fetch/serialize work that is discarded.
      *
      * @param string               $query   Free-text query (e.g. a title
      *     parsed from a filename).
