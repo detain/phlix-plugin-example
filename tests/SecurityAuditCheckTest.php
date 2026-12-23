@@ -73,9 +73,11 @@ use PHPUnit\Framework\TestCase;
  * ## Lineage port (example minors campaign, W-min39)
  *
  * The eight-plugin guard family carries two parity markers this flagship's
- * suite lacked: a self-asserted lane token
- * ({@see testThisIsTheS440GateSuite()}) — real code, so it survives
- * tokenisation and stays greppable — and a committed-lock assertion
+ * suite lacked: a mint-disciplined lane token
+ * ({@see testThisIsTheS440GateSuite()}) — real code, cross-checked against
+ * `plugin.json` and the script-side copy, so it survives tokenisation,
+ * stays greppable, and fails a fork that copied the template's token —
+ * and a committed-lock assertion
  * ({@see testTheCommittedLockExists()}). This repository is the template the
  * other plugins copy, and without the lock assertion a fork that git-ignored
  * its lock (the contradiction the W-min38 batch removed from `.gitignore`)
@@ -93,7 +95,9 @@ final class SecurityAuditCheckTest extends TestCase
 
     private const REAL_LOCK = __DIR__ . '/../composer.lock';
 
-    /** S440 parity-port lane marker — a real code string, self-asserted by {@see testThisIsTheS440GateSuite()}, so it survives tokenisation and stays greppable. */
+    private const MANIFEST = __DIR__ . '/../plugin.json';
+
+    /** S440 parity-port lane marker — a real code string, cross-checked by {@see testThisIsTheS440GateSuite()} against this repo's own `plugin.json` slug and the script-side copy, so it survives tokenisation, stays greppable, and reddens a fork that never rotated it. */
     private const LANE_TOKEN = 'S440EXAMPLEGUARDW3Q5';
 
     /**
@@ -148,13 +152,85 @@ final class SecurityAuditCheckTest extends TestCase
     }
 
     /**
-     * S440 lane marker: the guard suite belongs to the S440 parity port, and the
-     * token is real code (a string constant) so it survives tokenisation rather
-     * than living only in a comment that php_strip_whitespace would erase.
+     * S440 lane marker — mint discipline, not ceremony (example-036).
+     *
+     * The token is real code (a string constant) so it survives
+     * tokenisation rather than living only in a comment that
+     * php_strip_whitespace would erase, and it is asserted against the
+     * two facts that can actually go wrong externally — the former
+     * self-literal `assertSame` could not go red for any reason:
+     *
+     *  1. the shape is the documented mint pattern — `S440` + uppercase
+     *     slug + `GUARD` + a 4-character tail (fork-as-starter step 4) —
+     *     and the slug segment equals THIS repository's identity, derived
+     *     from `plugin.json` at runtime, not restated as a literal;
+     *  2. the script-side copy in `scripts/security-audit-check.php` —
+     *     the site the estate census greps inside the shipped gate —
+     *     equals the suite-side one.
+     *
+     * This is the fork's 'you did not rotate the token' tripwire: a fork
+     * that renames its manifest (fork step 2) but ships the example's
+     * token (skipped fork step 4) reddens rule 1 on its own slug, and a
+     * fork that rotates only some sites reddens rule 1 or rule 2. The
+     * token lives in three greppable places — the class-docblock
+     * `Lane token:` line, this suite's constant, and the script's own
+     * `const LANE_TOKEN` — and the assertion below reads the constants
+     * rather than restating the token as a fourth literal.
      */
     public function testThisIsTheS440GateSuite(): void
     {
-        self::assertSame('S440EXAMPLEGUARDW3Q5', self::LANE_TOKEN);
+        $matches = [];
+
+        self::assertSame(
+            1,
+            preg_match('/^S440([A-Z0-9]+)GUARD([A-Z0-9]{4})$/', self::LANE_TOKEN, $matches),
+            'The lane token must match the mint pattern the fork docs teach: S440 + uppercase '
+            . 'slug + GUARD + a 4-character tail (fork-as-starter step 4). '
+            . self::LANE_TOKEN . ' is not that shape.',
+        );
+
+        $slug = $matches[1] ?? '';
+
+        self::assertNotSame(
+            '',
+            $slug,
+            'The mint-pattern match captured nothing — the assertion below would be vacuous.',
+        );
+
+        self::assertSame(
+            $this->expectedLaneSlug(),
+            $slug,
+            'The slug segment of the lane token must be this repository\'s own, derived from '
+            . 'plugin.json at runtime. A fork that renamed its manifest but kept the template\'s '
+            . 'token is re-asserting the example\'s identity in the estate census — mint a fresh '
+            . 'token in all three sites per fork-as-starter step 4.',
+        );
+
+        $source = (string) file_get_contents(self::SCRIPT);
+        $found  = [];
+
+        self::assertSame(
+            1,
+            preg_match("/^const LANE_TOKEN = '([^']+)';$/m", $source, $found),
+            'scripts/security-audit-check.php must declare its own LANE_TOKEN — the census '
+            . 'greps the shipped gate, not only its test file — and declare it exactly once, '
+            . 'so the cross-check below cannot be satisfied by a stray copy.',
+        );
+
+        $scriptToken = $found[1] ?? '';
+
+        self::assertNotSame(
+            '',
+            $scriptToken,
+            'The script-side LANE_TOKEN match captured nothing — the assertion below would be vacuous.',
+        );
+
+        self::assertSame(
+            self::LANE_TOKEN,
+            $scriptToken,
+            'The script-side and suite-side copies of the lane token must be equal — they are '
+            . 'the same identity claimed from two grep surfaces. Rotate them together.',
+        );
     }
 
     public function testTheCommittedLockExists(): void
@@ -1008,6 +1084,33 @@ PHP;
         file_put_contents($path, (string) json_encode($sections, JSON_PRETTY_PRINT));
 
         return $path;
+    }
+
+    /**
+     * The slug segment the lane token must carry, derived from this
+     * repository's own `plugin.json` name at runtime — the prefix stripped,
+     * hyphens removed, upper-cased — never restated as a literal. A fork
+     * that renamed its manifest (fork step 2) changes this value with the
+     * rename, which is exactly what reddens a suite still asserting the
+     * template's token.
+     *
+     * @throws JsonException
+     */
+    private function expectedLaneSlug(): string
+    {
+        /** @var array<string, mixed> $manifest */
+        $manifest = json_decode((string) file_get_contents(self::MANIFEST), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertIsString(
+            $manifest['name'] ?? null,
+            'plugin.json must carry a string "name" — the lane-token slug is derived from it.',
+        );
+
+        $name = (string) $manifest['name'];
+
+        self::assertStringStartsWith('phlix-plugin-', $name, 'plugin.json "name" must keep the phlix-plugin- prefix.');
+
+        return strtoupper(str_replace('-', '', substr($name, strlen('phlix-plugin-'))));
     }
 
     /**

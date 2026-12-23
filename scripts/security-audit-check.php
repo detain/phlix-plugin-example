@@ -136,6 +136,19 @@ const AUDIT_ARGUMENTS = ['audit', '--locked', '--format=json', '--no-interaction
 const IGNORE_REASON_FIELD = 'ignoreReason';
 
 /**
+ * The S440 estate-census lane token of this repository, declared HERE as
+ * well as in the guard suite: the census greps the shipped gate, so the
+ * gate itself must carry the identity rather than only its test file.
+ * {@see \Phlix\PluginExample\Tests\SecurityAuditCheckTest} pins the two
+ * copies against each other and against the slug derived from
+ * `plugin.json`, so a fork that renames its manifest but copies the
+ * template's token reddens its own suite instead of silently re-asserting
+ * this repository's identity in the census. Rotating a fork token means
+ * editing this line too.
+ */
+const LANE_TOKEN = 'S440EXAMPLEGUARDW3Q5';
+
+/**
  * Floor for the total number of locked packages the audit covers.
  *
  * Measured on this repository's committed lock 2026-12-02: 32 packages

@@ -674,16 +674,25 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
    - Mint a fresh lane token. `tests/SecurityAuditCheckTest.php` carries
      `S440EXAMPLEGUARDW3Q5` — this repo's identity in the
      estate-wide gate census — in **three** places: the `Lane token:`
-     line of the class docblock, the `LANE_TOKEN` constant, and the
-     literal in `testThisIsTheS440GateSuite()`. Keep the file and its
-     self-asserting test, but replace that token with one of your own in
-     the same shape (`S440` + your uppercase slug + `GUARD` + a
-     4-character tail, e.g. `S440TMDBGUARDK7P2`) in all three sites, and
-     verify with `grep -R "S440EXAMPLEGUARDW3Q5" tests/` (empty) — the
+     line of the class docblock, the `LANE_TOKEN` constant in the test,
+     and the `const LANE_TOKEN` in `scripts/security-audit-check.php`
+     (the census greps the shipped gate, so the script carries the
+     identity too; `testThisIsTheS440GateSuite()` reads the constant and
+     enforces the mint rather than holding a fourth literal). Keep the
+     file and its self-asserting test, but replace that token with one
+     of your own in the same shape (`S440` + your uppercase slug +
+     `GUARD` + a 4-character tail, e.g. `S440TMDBGUARDK7P2`, slug
+     derived from your `plugin.json` `name` exactly as the test derives
+     it) in all three sites, and verify with
+     `grep -R "S440EXAMPLEGUARDW3Q5" tests/ scripts/` (empty) — the
      docblock line is the site a two-place rewrite leaves behind, and
      the token is kept in three places precisely so it stays greppable
-     identity. A fork that re-asserts the example's token from a
-     different repo
+     identity. The suite enforces the mint: the token's shape, its slug
+     segment against the one derived from YOUR `plugin.json`, and the
+     script-side copy against the suite-side one are all pinned, so a
+     fork that renamed its manifest but kept the example's token reddens
+     its own first run. A fork that re-asserts the example's token from
+     a different repo
      defeats the census that exists to prove each plugin's gate is live
      and distinct.
    - Delete `scripts/add-headers.php`, or re-parameterize its
