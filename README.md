@@ -666,14 +666,24 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
      A bare `composer install` resolves the *checked-in* lock, so
      measuring after it re-pins the template's dependency graph and
      calls the numbers yours; Composer's content-hash staleness warning
-     is a notice, not a stop, so do not wait to be told.
+     is a notice, not a stop, so do not wait to be told. Then commit the
+     regenerated `composer.lock` alongside the re-pinned floors: CI runs
+     a plain `composer install`, which resolves the *committed* lock, so
+     a lock you measured but never shipped leaves your floors pinned to
+     a graph CI never audits.
    - Mint a fresh lane token. `tests/SecurityAuditCheckTest.php` carries
-     `LANE_TOKEN = 'S440EXAMPLEGUARDW3Q5'` — this repo's identity in the
-     estate-wide gate census. Keep the file and its self-asserting test,
-     but replace that token with one of your own in the same shape
-     (`S440` + your uppercase slug + `GUARD` + a 4-character tail, e.g.
-     `S440TMDBGUARDK7P2`) in both its declaration and its assertion. A
-     fork that re-asserts the example's token from a different repo
+     `S440EXAMPLEGUARDW3Q5` — this repo's identity in the
+     estate-wide gate census — in **three** places: the `Lane token:`
+     line of the class docblock, the `LANE_TOKEN` constant, and the
+     literal in `testThisIsTheS440GateSuite()`. Keep the file and its
+     self-asserting test, but replace that token with one of your own in
+     the same shape (`S440` + your uppercase slug + `GUARD` + a
+     4-character tail, e.g. `S440TMDBGUARDK7P2`) in all three sites, and
+     verify with `grep -R "S440EXAMPLEGUARDW3Q5" tests/` (empty) — the
+     docblock line is the site a two-place rewrite leaves behind, and
+     the token is kept in three places precisely so it stays greppable
+     identity. A fork that re-asserts the example's token from a
+     different repo
      defeats the census that exists to prove each plugin's gate is live
      and distinct.
    - Delete `scripts/add-headers.php`, or re-parameterize its
