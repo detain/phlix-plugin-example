@@ -15,6 +15,8 @@ use Phlix\Shared\Metadata\MetadataSourceInterface;
 use Phlix\Shared\Plugin\ConfigurableInterface;
 use Phlix\Shared\Plugin\LifecycleInterface;
 use Psr\Container\ContainerInterface;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * Reference metadata-provider plugin for Phlix.
@@ -59,14 +61,44 @@ use Psr\Container\ContainerInterface;
  *
  * ## Lifecycle notes
  *
- * - {@see onEnable()} is a no-op for the reference plugin; it accepts
- *   the host container to satisfy the contract but does not retain it.
- *   Real plugins that need a container should store it as a property.
+ * - {@see onEnable()} does the minimum the contract asks of a resident
+ *   worker: it pulls the host logger once (see **Logging** below) and
+ *   otherwise returns. It does not retain the container; real plugins
+ *   that need more host services should store it as a property.
  * - {@see subscribedEvents()} returns an empty array; this plugin does
  *   not listen for PSR-14 events. A real metadata provider can leave
  *   this empty too — the host consult path
  *   (`Phlix\Media\Metadata\Resolution\PluginSourceConsultation::consult()`)
  *   invokes providers directly rather than via the PSR-14 dispatcher.
+ *
+ * ## Logging
+ *
+ * Diagnostics go through PSR-3 (`Psr\Log\LoggerInterface`), never the
+ * `error_log` builtin: the class holds a logger property that is a
+ * {@see NullLogger} until a real one arrives, so a bare
+ * `new HelloMetadataProvider()` is silent and total. Two seams fill it,
+ * in the order the host drives them:
+ *
+ * - the optional `?LoggerInterface $logger` constructor parameter —
+ *   the test seam, and the one PHP-DI leaves at its `null` default
+ *   because autowiring skips optional parameters;
+ * - {@see onEnable()}, which pulls `LoggerInterface::class` from the
+ *   host container through the documented idiom: the container `get()`
+ *   is wrapped in a `catch (\Throwable)` (a sparse container degrades,
+ *   it never throws), the returned value is `instanceof`-checked, and
+ *   anything else keeps the {@see NullLogger}. The pull only runs while
+ *   the property is still a NullLogger, so a logger handed to the
+ *   constructor survives enablement.
+ *
+ * Levels are part of the contract, not decoration: the absent-key
+ * diagnostic is `debug` (first enable before any save is normal) and
+ * the unusable-value diagnostic is `warning` — an operator running the
+ * server at `warning` sees the drops that matter and not the routine
+ * absence line. Both messages keep the {@see SOURCE_NAME} prefix and
+ * carry the setting key plus the received value's `get_debug_type()`
+ * only — never the value itself, per the secrets rule in the README's
+ * "Settings & secrets" section, which the suite's privacy pin asserts
+ * against every unusable dataset value.
  *
  * ## Provenance
  *
@@ -136,14 +168,29 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
     private string $greeting;
 
     /**
-     * @param string $greeting Override for the greeting surfaced by the
-     *     fixture lookups ({@see lookup()} and, through it,
-     *     {@see getDetails()}). Tests pass a custom value; the host
-     *     delivers the persisted setting via {@see configure()}.
+     * PSR-3 sink for the `configure()` diagnostics — see the class
+     * docblock's "Logging" section. Defaults to {@see NullLogger} so a
+     * directly instantiated provider (tests, in-process demos) emits
+     * nothing; the host's real logger arrives through the constructor
+     * parameter or, on the normal load path, through
+     * {@see onEnable()}'s container pull.
      */
-    public function __construct(string $greeting = self::DEFAULT_GREETING)
+    private LoggerInterface $logger;
+
+    /**
+     * @param string               $greeting Override for the greeting
+     *     surfaced by the fixture lookups ({@see lookup()} and, through
+     *     it, {@see getDetails()}). Tests pass a custom value; the host
+     *     delivers the persisted setting via {@see configure()}.
+     * @param LoggerInterface|null $logger   Optional PSR-3 logger for
+     *     the settings diagnostics. `null` keeps the {@see NullLogger}
+     *     until {@see onEnable()} pulls the host's from the container;
+     *     tests inject a recording logger through this seam.
+     */
+    public function __construct(string $greeting = self::DEFAULT_GREETING, ?LoggerInterface $logger = null)
     {
         $this->greeting = $greeting;
+        $this->logger = $logger ?? new NullLogger();
     }
 
     /**
@@ -161,16 +208,18 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      * abort enabling over operator-config noise. The fail-soft stays,
      * but the drop is not silent, and the two drop shapes are told
      * apart: a `greeting` key that is simply absent — the normal state
-     * on first enable, before any save — emits one debug-level
-     * `error_log()` line saying it was not provided, while a key that
-     * is present but unusable emits a warning naming the setting key
-     * and the received value's `get_debug_type()`. Neither line ever
-     * carries the value itself, per the secrets rule in the README's
+     * on first enable, before any save — emits one `debug`-level PSR-3
+     * line saying it was not provided, while a key that is present but
+     * unusable emits a `warning` naming the setting key and the
+     * received value's `get_debug_type()`. Neither line ever carries
+     * the value itself, per the secrets rule in the README's
      * "Settings & secrets" section — the suite's privacy pin asserts
      * that promise against every unusable dataset value, so a fork
      * that "fixes" the log to print the secret reddens the build. Both
      * lines are prefixed with {@see SOURCE_NAME}, so a fork's rename
-     * re-labels its diagnostics as a one-constant edit.
+     * re-labels its diagnostics as a one-constant edit. The sink is
+     * the PSR-3 logger of the class docblock's "Logging" section, so
+     * the two levels are filterable by the host's log configuration.
      *
      * @param array<string, mixed> $settings Raw persisted settings map,
      *     keyed by the names declared in `plugin.json`.
@@ -180,9 +229,8 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
     public function configure(array $settings): void
     {
         if (!array_key_exists('greeting', $settings)) {
-            error_log(
-                self::SOURCE_NAME . ': debug: greeting setting not provided'
-                . ' — keeping previous value'
+            $this->logger->debug(
+                self::SOURCE_NAME . ': greeting setting not provided — keeping previous value'
             );
 
             return;
@@ -196,18 +244,27 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
             return;
         }
 
-        error_log(
-            self::SOURCE_NAME . ': warning: unusable greeting setting (type=' . get_debug_type($greeting)
-            . ') — keeping previous value'
+        $this->logger->warning(
+            self::SOURCE_NAME . ': unusable greeting setting — keeping previous value',
+            ['type' => get_debug_type($greeting)],
         );
     }
 
     /**
      * Loader hook called once when the plugin is enabled.
      *
-     * No-op for the reference plugin. Real plugins that need the host
-     * container should store it as a property here. Settings have
-     * already been delivered by {@see configure()} at this point.
+     * Cheap by contract: the only work here is the documented
+     * container pull of the class docblock's "Logging" section —
+     * resolve `LoggerInterface::class` from the host container while
+     * the sink is still a {@see NullLogger}, guard the lookup with
+     * `catch (\Throwable)` so a sparse container degrades instead of
+     * throwing, and `instanceof`-check what came back. A fork that
+     * needs more host services stores the container itself as a
+     * property here. Settings have already been delivered by
+     * {@see configure()} at this point, so the very first settings
+     * diagnostics ride the constructor logger (or the NullLogger) and
+     * only later deliveries reach the host's log — the loader orders
+     * the calls, and this is the documented consequence.
      *
      * @param ContainerInterface $container Host PSR-11 container.
      *
@@ -217,6 +274,14 @@ final class HelloMetadataProvider implements ConfigurableInterface, LifecycleInt
      */
     public function onEnable(ContainerInterface $container): void
     {
+        if ($this->logger instanceof NullLogger) {
+            try {
+                $logger = $container->get(LoggerInterface::class);
+                $this->logger = $logger instanceof LoggerInterface ? $logger : new NullLogger();
+            } catch (\Throwable) {
+                $this->logger = new NullLogger();
+            }
+        }
     }
 
     /**

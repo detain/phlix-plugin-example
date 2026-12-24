@@ -17,6 +17,11 @@ use Phlix\Shared\Plugin\LifecycleInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LogLevel;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+use ReflectionProperty;
 
 /**
  * Behavioral pins for the reference {@see HelloMetadataProvider} plugin.
@@ -32,21 +37,21 @@ use Psr\Container\ContainerInterface;
  * be verified with `composer install && vendor/bin/phpunit`, with or
  * without the host application on the classpath.
  *
- * ## The configure() diagnostic pins and PHPUnit's error_log channel
+ * ## The configure() diagnostic pins and the injected PSR-3 logger
  *
  * `HelloMetadataProvider::configure()` reports an absent or unusable
- * `greeting` through `error_log()`. PHPUnit 12.x redirects `error_log()`
- * into a per-test capture tmpfile — the same version-specific side
- * channel the older `expectOutputRegex()` pins leaned on, which is why
- * they were fragile: a change to that capture in 13.x (the ceiling the
- * phpunit constraint rides) would have turned real behavioral pins into
- * venue noise, with nothing on disk explaining why these tests were
- * special. These pins no longer rely on it.
- * {@see self::captureConfigureDiagnostic()} re-points `error_log()` at a
- * private handle for the duration of the call and restores the previous
- * ini value in a `finally`, so the assertions read the emitted bytes
- * directly — which is what lets the "never the value itself" privacy
- * promise be enforced as a negative assertion rather than a shape match.
+ * `greeting` through a `Psr\Log\LoggerInterface` — never `error_log()`
+ * (see the class docblock's "Logging" section and
+ * {@see self::test_src_carries_no_error_log_call()}). These pins inject
+ * a {@see RecordingLogger} through the constructor's `$logger` seam and
+ * read back the records it wrote down: level, message and context are
+ * asserted as data rather than scraped off a byte channel, which is
+ * what lets the "never the value itself" privacy promise be enforced as
+ * a negative assertion over the flattened record. It also keeps the
+ * suite off any PHPUnit-version-specific venue — the `expectOutputRegex()`
+ * pins this file retired first, and the `ini_set('error_log', …)`
+ * capture it retired second, both rotted on the machinery rather than
+ * on the behavior.
  */
 final class HelloMetadataProviderTest extends TestCase
 {
@@ -207,20 +212,19 @@ final class HelloMetadataProviderTest extends TestCase
 
     public function test_configure_ignores_unrelated_settings_keys(): void
     {
-        $provider = new HelloMetadataProvider();
-
         // No `greeting` key at all — the first-boot state that must be told
         // apart from an unusable value: the diagnostic says "not provided",
         // never the alarming "unusable" wording.
-        $diagnostic = $this->captureConfigureDiagnostic(
-            $provider,
-            ['api_key' => 'not-a-greeting', 'timeout' => 5],
-        );
+        $logger = new RecordingLogger();
+        $provider = new HelloMetadataProvider(logger: $logger);
 
-        $this->assertMatchesRegularExpression(
-            '/^' . preg_quote(HelloMetadataProvider::SOURCE_NAME, '/')
-            . ': debug: greeting setting not provided — keeping previous value$/',
-            $diagnostic,
+        $provider->configure(['api_key' => 'not-a-greeting', 'timeout' => 5]);
+
+        $record = $this->singleDiagnostic($logger);
+        $this->assertSame(LogLevel::DEBUG, $record['level']);
+        $this->assertSame(
+            HelloMetadataProvider::SOURCE_NAME . ': greeting setting not provided — keeping previous value',
+            $record['message'],
         );
         $this->assertSame(['title' => 'Hello, World'], $provider->getDetails('hello'));
     }
@@ -274,18 +278,21 @@ final class HelloMetadataProviderTest extends TestCase
     #[DataProvider('absentGreetingSettings')]
     public function test_configure_reports_an_absent_greeting_as_not_provided(array $settings): void
     {
-        $provider = new HelloMetadataProvider();
+        $logger = new RecordingLogger();
+        $provider = new HelloMetadataProvider(logger: $logger);
 
-        // Absence is benign, so the diagnostic says "not provided" instead
-        // of the "unusable" wording that belongs to a present-but-bad value.
-        $diagnostic = $this->captureConfigureDiagnostic($provider, $settings);
+        // Absence is benign, so the diagnostic is a debug record saying
+        // "not provided" — never the "unusable" wording that belongs to a
+        // present-but-bad value.
+        $provider->configure($settings);
 
-        $this->assertMatchesRegularExpression(
-            '/^' . preg_quote(HelloMetadataProvider::SOURCE_NAME, '/')
-            . ': debug: greeting setting not provided — keeping previous value$/',
-            $diagnostic,
+        $record = $this->singleDiagnostic($logger);
+        $this->assertSame(LogLevel::DEBUG, $record['level']);
+        $this->assertSame(
+            HelloMetadataProvider::SOURCE_NAME . ': greeting setting not provided — keeping previous value',
+            $record['message'],
         );
-        $this->assertStringNotContainsString('unusable', $diagnostic);
+        $this->assertStringNotContainsString('unusable', $record['message']);
         $this->assertSame(['title' => 'Hello, World'], $provider->getDetails('hello'));
     }
 
@@ -297,18 +304,22 @@ final class HelloMetadataProviderTest extends TestCase
         array $settings,
         string $renderedValue,
     ): void {
-        $provider = new HelloMetadataProvider();
+        $logger = new RecordingLogger();
+        $provider = new HelloMetadataProvider(logger: $logger);
 
-        $diagnostic = $this->captureConfigureDiagnostic($provider, $settings);
+        $provider->configure($settings);
 
-        // Present but unusable is the warning shape: the key name, the
-        // received type, and nothing else.
-        $this->assertMatchesRegularExpression(
-            '/^' . preg_quote(HelloMetadataProvider::SOURCE_NAME, '/')
-            . ': warning: unusable greeting setting \(type=.+\) — keeping previous value$/',
-            $diagnostic,
+        // Present but unusable is the warning shape: the level is data on
+        // the record, the message names the key, and the context reports
+        // the received type — nothing else.
+        $record = $this->singleDiagnostic($logger);
+        $this->assertSame(LogLevel::WARNING, $record['level']);
+        $this->assertSame(
+            HelloMetadataProvider::SOURCE_NAME . ': unusable greeting setting — keeping previous value',
+            $record['message'],
         );
-        $this->assertDiagnosticCarriesNoSettingValue($diagnostic, $renderedValue);
+        $this->assertSame(['type' => get_debug_type($settings['greeting'])], $record['context']);
+        $this->assertDiagnosticCarriesNoSettingValue($record, $renderedValue);
         $this->assertSame(['title' => 'Hello, World'], $provider->getDetails('hello'));
         $this->assertSame(
             [['id' => 'hello', 'title' => 'Hello, World']],
@@ -324,69 +335,48 @@ final class HelloMetadataProviderTest extends TestCase
         array $settings,
         string $renderedValue,
     ): void {
-        $provider = new HelloMetadataProvider();
+        $logger = new RecordingLogger();
+        $provider = new HelloMetadataProvider(logger: $logger);
 
-        // The valid delivery is silent — capture it to prove nothing leaks
-        // onto the diagnostic channel while the greeting is being applied.
-        $accepted = $this->captureConfigureDiagnostic($provider, ['greeting' => 'Bonjour, Monde']);
-        $this->assertSame('', $accepted);
+        // The valid delivery is silent: the absorb rule writes nothing to
+        // the sink, so the record count proves the guard did not run.
+        $provider->configure(['greeting' => 'Bonjour, Monde']);
+        $this->assertSame([], $logger->records);
 
-        $diagnostic = $this->captureConfigureDiagnostic($provider, $settings);
+        $provider->configure($settings);
 
-        $this->assertMatchesRegularExpression(
-            '/^' . preg_quote(HelloMetadataProvider::SOURCE_NAME, '/')
-            . ': warning: unusable greeting setting \(type=.+\) — keeping previous value$/',
-            $diagnostic,
+        $record = $this->singleDiagnostic($logger);
+        $this->assertSame(LogLevel::WARNING, $record['level']);
+        $this->assertSame(
+            HelloMetadataProvider::SOURCE_NAME . ': unusable greeting setting — keeping previous value',
+            $record['message'],
         );
-        $this->assertDiagnosticCarriesNoSettingValue($diagnostic, $renderedValue);
+        $this->assertDiagnosticCarriesNoSettingValue($record, $renderedValue);
         $this->assertSame(['title' => 'Bonjour, Monde'], $provider->getDetails('hello'));
     }
 
     /**
-     * Call `configure()` with `error_log()` redirected into a private
-     * capture file and return the diagnostic line it emitted, stripped of
-     * the timestamp prefix PHP adds when the target is a file.
+     * The single diagnostic record one `configure()` call wrote to the
+     * injected logger — exactly one, or the pin fails: a silent drop is as
+     * unteachable as a double-emit, and this is what the older byte-channel
+     * capture proved by returning the emitted line.
      *
-     * Reading the bytes directly (instead of matching them against
-     * `expectOutputRegex()`) is what makes the privacy promise below
-     * assertable, and it takes these pins off PHPUnit's version-specific
-     * error_log-to-output capture — see the class docblock. It is also the
-     * only way a test can drive an unusable `greeting` at all: the line
-     * src writes is emitted output, and an uncaptured one makes the test
-     * risky under `beStrictAboutOutputDuringTests`.
-     *
-     * The seam is the interface, not the class, so a recording wrapper can
-     * be driven through it exactly as the real entry is.
-     *
-     * @param array<string, mixed> $settings
+     * @return array{level: string, message: string, context: array<mixed>}
      */
-    private function captureConfigureDiagnostic(ConfigurableInterface $entry, array $settings): string
+    private function singleDiagnostic(RecordingLogger $logger): array
     {
-        $capturePath = tempnam(sys_get_temp_dir(), 'phlix-diag-');
-        $this->assertIsString($capturePath);
+        $this->assertCount(1, $logger->records);
 
-        $previousTarget = ini_set('error_log', $capturePath);
+        /** @var array{level: string, message: string, context: array<mixed>} $record */
+        $record = $logger->records[0];
 
-        try {
-            $entry->configure($settings);
-
-            $captured = file_get_contents($capturePath);
-        } finally {
-            if (is_string($previousTarget)) {
-                ini_set('error_log', $previousTarget);
-            }
-
-            @unlink($capturePath);
-        }
-
-        $this->assertIsString($captured);
-
-        return (string) preg_replace('/^\[[^\]]*\] /', '', trim($captured));
+        return $record;
     }
 
     /**
      * The teeth of the "never the value itself" promise: no fragment of the
-     * injected setting value may appear in the emitted line. A fork that
+     * injected setting value may appear anywhere in the record the logger
+     * received — message and context alike, flattened as JSON. A fork that
      * "fixes" the diagnostic to print the value — which the README's
      * **Settings & secrets** rule forbids because the same seam carries real
      * API keys — reddens this pin instead of shipping the leak.
@@ -395,12 +385,16 @@ final class HelloMetadataProviderTest extends TestCase
      * would collide with ordinary prose in the message ('r' from 'previous')
      * and convict honest text. The whole value is always probed, however
      * short it renders.
+     *
+     * @param array{level: string, message: string, context: array<mixed>} $record
      */
-    private function assertDiagnosticCarriesNoSettingValue(string $diagnostic, string $renderedValue): void
+    private function assertDiagnosticCarriesNoSettingValue(array $record, string $renderedValue): void
     {
         // An array interpolated into a string becomes 'Array' — what a
         // value-printing "fix" would emit for the list-of-strings row.
-        $this->assertStringNotContainsString('Array', $diagnostic);
+        $this->assertStringNotContainsString('Array', $record['message']);
+
+        $flat = (string) json_encode($record);
 
         $length = strlen($renderedValue);
         if ($length === 0) {
@@ -409,7 +403,7 @@ final class HelloMetadataProviderTest extends TestCase
 
         for ($fragment = $length; $fragment >= min(3, $length); $fragment--) {
             for ($offset = 0; $offset + $fragment <= $length; $offset++) {
-                $this->assertStringNotContainsString(substr($renderedValue, $offset, $fragment), $diagnostic);
+                $this->assertStringNotContainsString(substr($renderedValue, $offset, $fragment), $flat);
             }
         }
     }
@@ -588,14 +582,18 @@ final class HelloMetadataProviderTest extends TestCase
         // observation follows that outcome rather than the call, and it
         // can only do so by reading src: a wrapper that recorded the
         // settings argument it saw would report an empty title here.
-        $rejected = new HelloMetadataProvider();
+        $rejectedLogger = new RecordingLogger();
+        $rejected = new HelloMetadataProvider(logger: $rejectedLogger);
         $entry = new RecordingEntry($rejected);
 
-        // src logs the drop, so the call goes through the capture handle —
-        // the returned line is also the proof the guard really ran.
-        $diagnostic = $this->captureConfigureDiagnostic($entry, ['greeting' => '']);
+        // src logs the drop through the injected sink — the record is also
+        // the proof the guard really ran.
+        $entry->configure(['greeting' => '']);
 
-        $this->assertStringContainsString('unusable greeting setting', $diagnostic);
+        $this->assertStringContainsString(
+            'unusable greeting setting',
+            $this->singleDiagnostic($rejectedLogger)['message'],
+        );
         $this->assertSame(['configure'], $entry->callOrder);
 
         $entry->onEnable($container);
@@ -614,7 +612,7 @@ final class HelloMetadataProviderTest extends TestCase
         // a greeting delivered by configure() must still be what the
         // host sees after onEnable() — the loader orders the calls so
         // onEnable() cannot arrive before the settings, and the
-        // reference's onEnable() is a documented no-op that never
+        // reference's onEnable() resolves the host logger and never
         // resets the configured value. search() and getDetails() are
         // the host's read-back path for that value.
         $container = $this->createStub(ContainerInterface::class);
@@ -631,6 +629,128 @@ final class HelloMetadataProviderTest extends TestCase
             ['title' => 'Hallo, Welt'],
             $provider->getDetails(HelloMetadataProvider::FIXTURE_ID)
         );
+    }
+
+    public function test_src_carries_no_error_log_call(): void
+    {
+        // The estate route for a plugin diagnostic is PSR-3 (see the class
+        // docblock's "Logging" section), and the template is what every
+        // fork copies — so the rule is pinned as a source scan, not left to
+        // prose. The call shape is what is searched: the class docblock
+        // names the builtin to forbid it, and a docblock mention is not a
+        // diagnostic path.
+        $files = glob(dirname(__DIR__) . '/src/*.php');
+        $this->assertIsArray($files);
+        $this->assertNotEmpty($files);
+
+        foreach ($files as $file) {
+            $this->assertMatchesRegularExpression(
+                '/^(?!.*error_log\s*\().*$/s',
+                (string) file_get_contents($file),
+                sprintf(
+                    '%s calls the error_log builtin from library code — route the diagnostic through'
+                    . ' the injected Psr\\Log\\LoggerInterface instead.',
+                    basename($file),
+                ),
+            );
+        }
+    }
+
+    public function test_the_default_sink_is_a_null_logger(): void
+    {
+        // Total-by-default is the teaching point a bare `new` proves: a
+        // provider nobody wired a logger into still answers every call, it
+        // just emits nothing.
+        $sink = $this->sinkOf(new HelloMetadataProvider());
+
+        $this->assertInstanceOf(NullLogger::class, $sink);
+    }
+
+    public function test_on_enable_resolves_the_host_logger_from_the_container(): void
+    {
+        // The normal load path: PHP-DI leaves the optional constructor
+        // parameter at its null default (autowiring skips optional
+        // parameters), so the host's logger arrives through the onEnable()
+        // pull. The loader calls configure() BEFORE onEnable(), which is
+        // why the pre-enable drop lands on the NullLogger and the
+        // post-enable one on the host's sink — the documented ordering
+        // consequence, pinned rather than narrated.
+        $hostLogger = new RecordingLogger();
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('get')->willReturn($hostLogger);
+
+        $provider = new HelloMetadataProvider();
+        $provider->configure(['greeting' => '']);
+        $this->assertSame([], $hostLogger->records);
+
+        $provider->onEnable($container);
+        $provider->configure(['greeting' => 42]);
+
+        $this->assertSame(LogLevel::WARNING, $this->singleDiagnostic($hostLogger)['level']);
+    }
+
+    public function test_on_enable_degrades_to_a_null_logger_when_the_container_has_none(): void
+    {
+        // A sparse container must degrade, never throw: the loader wraps
+        // onEnable() in a catch that turns any throw into a
+        // PluginEnableException, which would fail the enable over a missing
+        // diagnostic sink. Surviving the call is the assertion; the sink
+        // staying a NullLogger is the proof the fallback ran.
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('get')->willThrowException(new \RuntimeException('container has no logger'));
+
+        $provider = new HelloMetadataProvider();
+        $provider->onEnable($container);
+
+        $this->assertInstanceOf(NullLogger::class, $this->sinkOf($provider));
+    }
+
+    public function test_on_enable_ignores_a_container_value_that_is_not_a_logger(): void
+    {
+        // The `instanceof` half of the idiom: a container that answers the
+        // well-known id with something else must not be installed as the
+        // sink — the next configure() would call log() on it.
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('get')->willReturn(new \stdClass());
+
+        $provider = new HelloMetadataProvider();
+        $provider->onEnable($container);
+
+        $this->assertInstanceOf(NullLogger::class, $this->sinkOf($provider));
+    }
+
+    public function test_the_constructor_logger_survives_the_container_pull(): void
+    {
+        // The `instanceof NullLogger` guard on the pull: a logger injected
+        // through the constructor is the caller's choice and enablement
+        // must not overwrite it with the host's.
+        $injected = new RecordingLogger();
+        $hostLogger = new RecordingLogger();
+        $container = $this->createStub(ContainerInterface::class);
+        $container->method('get')->willReturn($hostLogger);
+
+        $provider = new HelloMetadataProvider(logger: $injected);
+        $provider->onEnable($container);
+        $provider->configure(['greeting' => null]);
+
+        $this->assertCount(1, $injected->records);
+        $this->assertSame([], $hostLogger->records);
+    }
+
+    /**
+     * The provider's live PSR-3 sink.
+     *
+     * Read through reflection because the property is private by design —
+     * the seam is the constructor parameter and the container pull, not a
+     * public handle a test could swap behind src's back.
+     */
+    private function sinkOf(HelloMetadataProvider $provider): LoggerInterface
+    {
+        $sink = (new ReflectionProperty(HelloMetadataProvider::class, 'logger'))->getValue($provider);
+
+        $this->assertInstanceOf(LoggerInterface::class, $sink);
+
+        return $sink;
     }
 }
 
@@ -710,5 +830,41 @@ final class RecordingEntry implements ConfigurableInterface, LifecycleInterface
     public function subscribedEvents(): array
     {
         return [];
+    }
+}
+
+/**
+ * Recording PSR-3 double for the `configure()` diagnostics.
+ *
+ * Writes down every record it is handed — level, message, context — so the
+ * pins assert on data instead of scraping a byte channel: that is what makes
+ * the level itself (debug for an absent key, warning for an unusable value)
+ * an assertable fact rather than a prefix inside a string. A non-string
+ * level means the double was driven off-contract, so it fails loudly instead
+ * of laundering mixed through a cast.
+ *
+ * @copyright 2026 Joe Huss <detain@interserver.net>
+ * @license   MIT
+ */
+final class RecordingLogger extends AbstractLogger
+{
+    /**
+     * @var list<array{level: string, message: string, context: array<mixed>}>
+     */
+    public array $records = [];
+
+    /**
+     * @param mixed        $level
+     * @param array<mixed> $context
+     */
+    public function log($level, string|\Stringable $message, array $context = []): void
+    {
+        $this->records[] = [
+            'level' => is_string($level)
+                ? $level
+                : throw new \InvalidArgumentException('expected a string LogLevel, got ' . get_debug_type($level)),
+            'message' => (string) $message,
+            'context' => $context,
+        ];
     }
 }

@@ -277,11 +277,12 @@ pins that default to the class's `DEFAULT_GREETING` constant — edit
 
 An unusable stored `greeting` (a missing key, a non-string, or the
 empty string) never aborts enabling: `configure()` keeps the last good
-value and emits one `error_log()` line naming the setting key and the
+value and writes one PSR-3 record naming the setting key and the
 received value's `get_debug_type()` — never the value itself, per the
-logging rule under **Settings & secrets** — so a misconfigured store
-is visible in the server log instead of presenting as a greeting that
-silently refuses to change.
+logging rule under **Settings & secrets** — so a misconfigured store is
+visible in the server log instead of presenting as a greeting that
+silently refuses to change. The sink and the levels it carries are the
+subject of **Logging** below.
 
 ## Settings & secrets
 
@@ -320,6 +321,47 @@ improvisation:
   the upstream demands the key in a query string, redact it on every
   log/exception surface — `OmdbApi::MASKED_APIKEY` +
   `redactSecrets()` in `phlix-plugin-omdb` are the reference.
+
+## Logging
+
+The template's diagnostic route is PSR-3, and forks copy the route, not
+just the message text — so `psr/log` is a declared `require` in
+`composer.json` and `error_log` appears nowhere under `src/`
+(`test_src_carries_no_error_log_call()` pins that as a source scan).
+The shape, in the order the host drives it:
+
+- The class holds a `private LoggerInterface $logger` that starts life
+  as a `Psr\Log\NullLogger`, so a bare `new HelloMetadataProvider()`
+  answers every call and emits nothing. Silence is the default, not an
+  accident of a missing argument.
+- The optional `?LoggerInterface $logger` constructor parameter is the
+  test seam. PHP-DI skips optional parameters when it autowires, so on
+  the load path this parameter stays at its `null` default — the
+  host's logger does not arrive through the constructor.
+- `onEnable(ContainerInterface $container)` is where the host's logger
+  arrives: it pulls `LoggerInterface::class` from the container, wrapped
+  in `catch (\Throwable)` so a sparse container degrades instead of
+  throwing (the loader turns any throw out of `onEnable()` into a
+  failed enable — a missing diagnostic sink is not a reason to fail
+  one), and `instanceof`-checks what came back before installing it.
+  The pull runs only while the property is still a `NullLogger`, so a
+  logger injected through the constructor survives enablement. This is
+  the `phlix-plugin-trakt` / `phlix-plugin-omdb` idiom.
+- Levels are part of the contract. The reference plugin logs the absent
+  `greeting` key at `debug` (first enable before any save is normal,
+  and an operator filtering the server log at `warning` should not see
+  it) and an unusable value at `warning`. A diagnostic that should not
+  reach an operator's error view has no business being an error.
+- The loader calls `configure()` **before** `onEnable()`, so the very
+  first settings diagnostics ride the constructor logger (or the
+  `NullLogger`) and only later deliveries reach the host's log. That is
+  a documented consequence of the ordering ceremony, not a bug to fix;
+  a fork that must log its first settings pass at full fidelity injects
+  the logger through the constructor.
+- Message and context carry the setting key and `get_debug_type()` of
+  the received value — never the value itself. The secrets rule that
+  makes this binding is under **Settings & secrets** above, and the
+  suite's privacy pin enforces it against every unusable dataset value.
 
 ## Outbound calls
 
