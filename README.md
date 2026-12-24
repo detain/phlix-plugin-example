@@ -745,7 +745,14 @@ plus a bootstrap) so you can copy it as the seed for your own plugin:
      and distinct.
    - Delete `scripts/add-headers.php`, or re-parameterize its
      `@copyright` line with your own name before running it — as
-     shipped it stamps this repo's author onto every file.
+     shipped it stamps this repo's author onto every file. The tool's
+     idempotency law is executed, not asserted:
+     `tests/AddHeadersIdempotencyTest.php` runs the script twice on a
+     /tmp copy and demands an empty diff, valid single-period headers,
+     and a non-zero exit naming the path when a write is refused. If
+     you keep the script and re-parameterize the author, update the
+     copyright string pinned in that test's `COPYRIGHT_LINE` constant
+     too, or your own first run reddens your own suite.
 6. Publish so the install flow can fetch you: a direct-200 archive
    URL (or a stub `plugin.json` carrying a `source` field that names
    one), plus a catalog pin for remote sources — the loader's

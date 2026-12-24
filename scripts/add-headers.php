@@ -9,7 +9,10 @@
  * inserts a file-level docblock in the required format.
  *
  * Run: php scripts/add-headers.php
- * Run again to verify idempotency (second run = no diff).
+ * Run again to verify idempotency (second run = no diff). The law is
+ * executed, not asserted: tests/AddHeadersIdempotencyTest.php runs this
+ * script twice on a /tmp copy, demands an empty diff and valid headers,
+ * and pins the fallback path to a single-period description.
  *
  * @copyright 2026 Joe Huss <detain@interserver.net>
  * @license   MIT
@@ -35,9 +38,12 @@ PHPBLOCK;
 $descriptions = [
     'src/HelloMetadataProvider.php'          => 'Reference metadata-provider plugin for Phlix',
     'tests/HelloMetadataProviderTest.php'    => 'Behavioral pins for HelloMetadataProvider',
-    'tests/bootstrap.php'                     => 'Test bootstrap for the plugin PHPUnit suite',
+    'tests/bootstrap.php'                    => 'Test bootstrap for the plugin PHPUnit suite',
     'tests/ManifestContractTest.php'         => 'Manifest-to-contract pins for the reference plugin',
-    'tests/SecurityAuditCheckTest.php'       => 'Security Audit Check Test',
+    'tests/SecurityAuditCheckTest.php'       => 'Guard tests that execute the composer-audit gate script',
+    'tests/AddHeadersIdempotencyTest.php'    => 'Executed idempotency leg for this very script',
+    'scripts/add-headers.php'                => 'Idempotent @copyright/@license header insertion tool',
+    'scripts/security-audit-check.php'       => 'Whole-lock composer audit gate: labels, floors, blocks',
 ];
 
 $changed = 0;
@@ -77,7 +83,7 @@ foreach (getPHPFiles($repoRoot) as $file) {
 
     // Build the specific docblock for this file.
     $description = $descriptions[$relativePath] ?? inferDescription($content);
-    $docblock = str_replace('<one-line description>.', $description . '.', $headerTemplate);
+    $docblock = str_replace('<one-line description>.', rtrim($description, '.') . '.', $headerTemplate);
 
     // Insert after <?php, preserving existing content.
     if (preg_match('/^<\?php\r?\n?/', $content, $openMatch)) {
@@ -88,7 +94,11 @@ foreach (getPHPFiles($repoRoot) as $file) {
         $newContent = "<?php\n" . $docblock . "\n" . $content;
     }
 
-    file_put_contents($file, $newContent);
+    $written = file_put_contents($file, $newContent);
+    if ($written === false || $written !== strlen($newContent)) {
+        fwrite(STDERR, "FAILED {$relativePath} — header write failed on {$realFile}; aborting non-zero.\n");
+        exit(1);
+    }
     echo "ADDED {$relativePath}\n";
     $changed++;
 }
