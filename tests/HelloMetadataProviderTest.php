@@ -350,11 +350,17 @@ final class HelloMetadataProviderTest extends TestCase
      * Reading the bytes directly (instead of matching them against
      * `expectOutputRegex()`) is what makes the privacy promise below
      * assertable, and it takes these pins off PHPUnit's version-specific
-     * error_log-to-output capture — see the class docblock.
+     * error_log-to-output capture — see the class docblock. It is also the
+     * only way a test can drive an unusable `greeting` at all: the line
+     * src writes is emitted output, and an uncaptured one makes the test
+     * risky under `beStrictAboutOutputDuringTests`.
+     *
+     * The seam is the interface, not the class, so a recording wrapper can
+     * be driven through it exactly as the real entry is.
      *
      * @param array<string, mixed> $settings
      */
-    private function captureConfigureDiagnostic(HelloMetadataProvider $provider, array $settings): string
+    private function captureConfigureDiagnostic(ConfigurableInterface $entry, array $settings): string
     {
         $capturePath = tempnam(sys_get_temp_dir(), 'phlix-diag-');
         $this->assertIsString($capturePath);
@@ -362,7 +368,7 @@ final class HelloMetadataProviderTest extends TestCase
         $previousTarget = ini_set('error_log', $capturePath);
 
         try {
-            $provider->configure($settings);
+            $entry->configure($settings);
 
             $captured = file_get_contents($capturePath);
         } finally {
@@ -534,17 +540,72 @@ final class HelloMetadataProviderTest extends TestCase
         // LifecycleInterface::onEnable() runs") and the host's
         // Phlix\Plugins\PluginLoader, which applies persisted settings
         // immediately before invoking onEnable(). We replay that order
-        // through a recording entry so the ceremony itself — not just
+        // through the recording wrapper so the ceremony itself — not just
         // each half — is pinned: configure() then onEnable(), and the
         // delivered settings already visible when onEnable() runs.
+        //
+        // The wrapper keeps no settings of its own: it hands both calls to
+        // a real provider and writes down what THAT answered (finding
+        // example-035 — while it stored its own copy of the absorb rule,
+        // its self-report could only ever agree with itself). So every
+        // value below is a claim about the real entry that the wrapper can
+        // get wrong, and the two control rows are exactly how: a wrapper
+        // that hardcodes its call order reddens row 2, and one that
+        // infers "the settings arrived" from having seen configure()
+        // reddens row 3.
         $container = $this->createStub(ContainerInterface::class);
-        $entry = new RecordingEntry();
+
+        // Row 1 — the ceremony as the loader runs it.
+        $provider = new HelloMetadataProvider();
+        $entry = new RecordingEntry($provider);
 
         $entry->configure(['greeting' => 'Bonjour, Monde']);
         $entry->onEnable($container);
 
         $this->assertSame(['configure', 'onEnable'], $entry->callOrder);
-        $this->assertTrue($entry->settingsVisibleAtEnable);
+        $this->assertSame(['title' => 'Bonjour, Monde'], $entry->greetingAtEnable);
+        // And it is still what the host reads back once the ceremony is
+        // over: onEnable() arrived after the delivery and reset nothing.
+        $this->assertSame(
+            ['title' => 'Bonjour, Monde'],
+            $provider->getDetails(HelloMetadataProvider::FIXTURE_ID),
+        );
+
+        // Row 2 — control: onEnable() with no configure() before it. The
+        // wrapper reports the single call it actually received, and the
+        // real entry answers its constructor default — so the observation
+        // cannot be a hardcoded pair of lines.
+        $neverConfigured = new HelloMetadataProvider();
+        $skipped = new RecordingEntry($neverConfigured);
+
+        $skipped->onEnable($container);
+
+        $this->assertSame(['onEnable'], $skipped->callOrder);
+        $this->assertSame(['title' => 'Hello, World'], $skipped->greetingAtEnable);
+
+        // Row 3 — control: configure() ran, but delivered a value the real
+        // boundary refuses to absorb, so the greeting is unchanged. The
+        // observation follows that outcome rather than the call, and it
+        // can only do so by reading src: a wrapper that recorded the
+        // settings argument it saw would report an empty title here.
+        $rejected = new HelloMetadataProvider();
+        $entry = new RecordingEntry($rejected);
+
+        // src logs the drop, so the call goes through the capture handle —
+        // the returned line is also the proof the guard really ran.
+        $diagnostic = $this->captureConfigureDiagnostic($entry, ['greeting' => '']);
+
+        $this->assertStringContainsString('unusable greeting setting', $diagnostic);
+        $this->assertSame(['configure'], $entry->callOrder);
+
+        $entry->onEnable($container);
+
+        $this->assertSame(['configure', 'onEnable'], $entry->callOrder);
+        $this->assertSame(['title' => 'Hello, World'], $entry->greetingAtEnable);
+        $this->assertSame(
+            ['title' => 'Hello, World'],
+            $rejected->getDetails(HelloMetadataProvider::FIXTURE_ID),
+        );
     }
 
     public function test_configured_greeting_survives_the_enable_ceremony(): void
@@ -574,12 +635,28 @@ final class HelloMetadataProviderTest extends TestCase
 }
 
 /**
- * Recording double for the loader's enable ceremony.
+ * Recording wrapper for the loader's enable ceremony.
  *
- * Implements both halves of the entry contract the host drives on
- * enable — {@see ConfigurableInterface::configure()} then
- * {@see LifecycleInterface::onEnable()} — and records what it observed
- * so the ordering promise can be pinned from the plugin's side.
+ * Holds a real {@see HelloMetadataProvider} and forwards both halves of
+ * the entry contract the host drives on enable —
+ * {@see ConfigurableInterface::configure()} then
+ * {@see LifecycleInterface::onEnable()} — to it, writing down the order
+ * the calls actually arrived in and what the real entry answered when
+ * onEnable() ran. It owns no settings of its own: the absorb rule lives
+ * in src, so the value it records is a claim about the provider that the
+ * wrapper can get wrong, which is what makes the pin in
+ * {@see HelloMetadataProviderTest::test_recording_entry_observes_configure_before_on_enable()}
+ * falsifiable. Finding example-035 retired the earlier shape of this
+ * class, which kept its own copy of the greeting and reported on that —
+ * a self-report no test consuming it could contradict.
+ *
+ * Scope, stated honestly: the call order is still the wrapper's own
+ * bookkeeping, since nothing outside it can see the calls. The control
+ * rows of that test price a lie about it — a wrapper that hardcoded
+ * `['configure', 'onEnable']` fails the configure-less row — and the
+ * greeting it records is read back from the real object rather than from
+ * the argument it was handed, so src's absorb rule is what the pin
+ * actually exercises.
  *
  * @copyright 2026 Joe Huss <detain@interserver.net>
  * @license   MIT
@@ -591,28 +668,40 @@ final class RecordingEntry implements ConfigurableInterface, LifecycleInterface
      */
     public array $callOrder = [];
 
-    public bool $settingsVisibleAtEnable = false;
+    /**
+     * What the real entry reported through `getDetails()` at the moment
+     * `onEnable()` ran, or `[]` before that.
+     *
+     * @var array<string, mixed>
+     */
+    public array $greetingAtEnable = [];
 
-    private string $greeting = '';
+    public function __construct(private readonly HelloMetadataProvider $provider)
+    {
+    }
 
     public function configure(array $settings): void
     {
         $this->callOrder[] = 'configure';
 
-        if (is_string($settings['greeting'] ?? null) && $settings['greeting'] !== '') {
-            $this->greeting = $settings['greeting'];
-        }
+        $this->provider->configure($settings);
     }
 
     public function onEnable(ContainerInterface $container): void
     {
         $this->callOrder[] = 'onEnable';
-        $this->settingsVisibleAtEnable = $this->greeting !== '';
+
+        // Snapshot from the real entry at the point the host would rely on
+        // the settings — whatever src's absorb rule settled on, never what
+        // this wrapper was asked to absorb.
+        $this->greetingAtEnable = $this->provider->getDetails(HelloMetadataProvider::FIXTURE_ID);
     }
 
     public function onDisable(): void
     {
         $this->callOrder[] = 'onDisable';
+
+        $this->provider->onDisable();
     }
 
     /**
