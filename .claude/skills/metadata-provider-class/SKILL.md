@@ -71,14 +71,14 @@ Scaffold a new Phlix lifecycle/metadata-provider PHP class under `src/`, consist
    ```
    Replace `$greeting`/`DEFAULT_GREETING` with the field your provider actually returns. `SOURCE_NAME` is the stable slug the host keys your source on in `metadata.provider_priority` lists — persisted ordering data, so pick it once and never rename it after release. Keep the `?ContainerInterface $container = null;` line — it is the documented extension point.
 
-5. **Add the constructor taking the greeting default as a plain scalar parameter** — a test-override convenience, not dependency injection (the reference proves it at `src/HelloMetadataProvider.php:126`: `__construct(string $greeting = self::DEFAULT_GREETING)`):
+5. **Add the constructor taking the greeting default as a plain scalar parameter** — a test-override convenience, not dependency injection (the reference proves it at `HelloMetadataProvider::__construct()`: `__construct(string $greeting = self::DEFAULT_GREETING)`):
    ```php
        public function __construct(string $greeting = self::DEFAULT_GREETING)
        {
            $this->greeting = $greeting;
        }
    ```
-   This uses the `DEFAULT_GREETING` constant from Step 4. The host never injects through the constructor: it builds the instance with the manifest default, then delivers the real seams — persisted settings arrive only through `configure(array $settings)` (Step 6, called by `PluginLoader` after construction, the reference's own settings seam at `src/HelloMetadataProvider.php:148+`), and the host container arrives only through `onEnable(ContainerInterface $container)` (Step 6, the container-pull seam the reference leaves as a documented no-op at `:170`). Keep the parameter solely so tests can construct with an override without staging a settings map.
+   This uses the `DEFAULT_GREETING` constant from Step 4. The host never injects through the constructor: it builds the instance with the manifest default, then delivers the real seams — persisted settings arrive only through `configure(array $settings)` (Step 6, called by `PluginLoader` after construction, the reference's own settings seam at `HelloMetadataProvider::configure()`), and the host container arrives only through `onEnable(ContainerInterface $container)` (Step 6, the container-pull seam the reference leaves as a documented no-op at `HelloMetadataProvider::onEnable()`). Keep the parameter solely so tests can construct with an override without staging a settings map.
 
 6. **Implement the settings seam and the three lifecycle hooks exactly.** `configure()` absorbs persisted settings; `onEnable()` only stashes the container; `onDisable()` releases it (symmetric); `subscribedEvents()` returns `[]` for direct-invocation providers:
    ```php

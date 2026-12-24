@@ -463,7 +463,8 @@ Those consults ride the resolution and match paths —
 controllers — so a browser action can fan out behind you. Your real
 budget is therefore *items × sources × calls-per-source*, and the
 only cushion is `MetadataManager`'s `hasRecentMetadata()` freshness
-gate (`src/Media/Metadata/MetadataManager.php:461`, `:628` —
+gate (`Phlix\Media\Metadata\MetadataManager::hasRecentMetadata()`,
+consulted by `::tryProvider()` —
 `metadata.cache_ttl_hours`, shipped default 24 hours) — and a forced
 refresh (`$force`) bypasses even that. Budget every upstream call
 like a rate-limited API must survive a whole-library pass, not just
@@ -561,11 +562,14 @@ The host dispatches PSR-14 events (`psr/event-dispatcher`; in
 `phlix-server`, `Phlix\Common\Events\ListenerRegistry` is the
 subscribe facade and `EventDispatcherFactory` builds the dispatcher
 from it). The producers are real runtime moments: playback
-transitions (`src/Session/PlaybackController.php:857` dispatches
-`PlaybackStarted`, `:881`/`:905`/`:950` the pause/resume/stop
-counterparts), library scans
-(`src/Media/Library/MediaScanner.php:3567` `LibraryScanStarted`,
-`:3621` `MediaItemAdded`), and user sessions (`src/Auth/AuthManager.php:2807`
+transitions (`Phlix\Session\PlaybackController::dispatchPlaybackStarted()`
+dispatches `PlaybackStarted`, and `::dispatchPlaybackPaused()`,
+`::dispatchPlaybackResumed()` and `::dispatchPlaybackStopped()` the
+pause/resume/stop counterparts), library scans
+(`Phlix\Media\Library\MediaScanner::dispatchScanStarted()` emits
+`LibraryScanStarted` and `::dispatchMediaItemAdded()` emits
+`MediaItemAdded`), and user sessions
+(`Phlix\Auth\AuthManager::dispatchUserLoggedIn()` emits
 `UserLoggedIn`). The shared event classes ride three manifest alias
 families — `phlix.playback.*`, `phlix.library.*`, `phlix.user.*` —
 translated by `Phlix\Shared\Plugin\EventNameMap` in
