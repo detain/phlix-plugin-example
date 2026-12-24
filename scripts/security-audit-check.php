@@ -151,8 +151,8 @@ const LANE_TOKEN = 'S440EXAMPLEGUARDW3Q5';
 /**
  * Floor for the total number of locked packages the audit covers.
  *
- * Measured on this repository's committed lock 2026-12-02: 32 packages
- * (5 require + 27 require-dev). The floor sits below that so ordinary
+ * Measured on this repository's committed lock 2026-12-23: 31 packages
+ * (5 require + 26 require-dev). The floor sits below that so ordinary
  * dependency pruning does not trip it, while a gutted or half-read lock does.
  * Lowering it is how this gate would be neutered, so a lower value deserves the
  * same scrutiny as deleting the check.
@@ -165,7 +165,7 @@ const MIN_AUDITED_PACKAGES = 28;
  * This is the direct anti-regression for S246. `--no-dev` leaves the total
  * looking plausible while silently dropping most of the packages, and a clean
  * audit of a truncated corpus is indistinguishable from a clean audit. Measured
- * on this repository's committed lock 2026-12-02: 27 dev packages.
+ * on this repository's committed lock 2026-12-23: 26 dev packages.
  */
 const MIN_AUDITED_DEV_PACKAGES = 24;
 

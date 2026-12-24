@@ -103,8 +103,8 @@ final class SecurityAuditCheckTest extends TestCase
     /**
      * Floors the script enforces, restated here deliberately.
      *
-     * Measured on this repository's committed lock 2026-12-02: 32 packages
-     * (5 require, 27 require-dev). {@see testFloorsMatchTheScript()} keeps
+     * Measured on this repository's committed lock 2026-12-23: 31 packages
+     * (5 require, 26 require-dev). {@see testFloorsMatchTheScript()} keeps
      * the two copies honest, so lowering the floor in the script alone reddens
      * this suite instead of quietly shrinking the gate.
      */
@@ -465,6 +465,181 @@ PHP;
             $source,
             'Lowering the require-dev floor re-opens exactly the hole S246 closed.',
         );
+    }
+
+    /**
+     * S-example-023 — the live count is pinned, not just restated.
+     *
+     * Every "Measured … committed lock" census of the corpus in the gate
+     * script and in this suite must equal the committed lock as it stands
+     * today. The 2026-12-16 roll (`837e350`) moved the lock from 32 packages
+     * to 31 and the prose rotted behind it in silence; this pin makes the
+     * next silent roll redden the suite instead of accruing doc-currency
+     * debt. Sites are counted as well as checked: a census reworded out of
+     * recognition must not slip past as a vacuous green.
+     *
+     * @throws JsonException
+     */
+    public function testTheMeasuredCorpusRestatementsMatchTheCommittedLock(): void
+    {
+        /** @var array{packages: list<array<string, mixed>>, packages-dev: list<array<string, mixed>>} $lock */
+        $lock    = json_decode((string) file_get_contents(self::REAL_LOCK), true, 512, JSON_THROW_ON_ERROR);
+        $runtime = count($lock['packages']);
+        $dev     = count($lock['packages-dev']);
+
+        /** @var array<string, string> $sources */
+        $sources = [
+            'scripts/security-audit-check.php' => (string) file_get_contents(self::SCRIPT),
+            'tests/SecurityAuditCheckTest.php' => (string) file_get_contents(__FILE__),
+        ];
+
+        $totalPattern = '/committed lock [0-9]{4}-[0-9]{2}-[0-9]{2}: ([0-9]+) packages'
+            . ' \(([0-9]+) require[ ,+]+([0-9]+) require-dev\)/';
+        $devPattern   = '/committed lock [0-9]{4}-[0-9]{2}-[0-9]{2}: ([0-9]+) dev packages/';
+
+        $totals  = 0;
+        $devOnly = 0;
+
+        foreach ($sources as $label => $source) {
+            // Docblocks wrap at the house column, so a census can straddle two
+            // lines with the comment ruler between them; flatten whitespace
+            // AND the ruler rather than let a line break hide a stale figure.
+            $flat = (string) preg_replace('/\s+/', ' ', $source);
+            $flat = (string) preg_replace('/\s+\*\s+/', ' ', $flat);
+
+            $found = [];
+            preg_match_all($totalPattern, $flat, $found, PREG_SET_ORDER);
+
+            foreach ($found as $site) {
+                ++$totals;
+                self::assertSame(
+                    $runtime + $dev,
+                    (int) $site[1],
+                    $label . ' restates a total-corpus figure that is not the committed lock.',
+                );
+                self::assertSame(
+                    $runtime,
+                    (int) $site[2],
+                    $label . ' restates a require-corpus figure that is not the committed lock.',
+                );
+                self::assertSame(
+                    $dev,
+                    (int) $site[3],
+                    $label . ' restates a require-dev corpus figure that is not the committed lock.',
+                );
+            }
+
+            $devSites = [];
+            preg_match_all($devPattern, $flat, $devSites, PREG_SET_ORDER);
+
+            foreach ($devSites as $site) {
+                ++$devOnly;
+                self::assertSame(
+                    $dev,
+                    (int) $site[1],
+                    $label . ' restates a dev-half figure that is not the committed lock.',
+                );
+            }
+        }
+
+        self::assertSame(
+            2,
+            $totals,
+            'The pin must see one total-corpus census in the script and one in this suite; a'
+            . ' missing site means a restatement was reworded out of recognition — rewrite this'
+            . ' test deliberately, not by accident.',
+        );
+        self::assertSame(
+            1,
+            $devOnly,
+            'The script\'s dev-half census must stay in the pattern\'s reach, or the dev floor'
+            . ' loses its measured-figure pin.',
+        );
+    }
+
+    /**
+     * S-example-023 — roll discipline enforced by history, not by prose.
+     *
+     * The CHANGELOG declared the roll ritual on 2026-12-02: a dependency roll
+     * adopts a `chore(deps):` subject and gets an entry. The 2026-12-16 pair
+     * (`837e350`, `35fefe1`) landed silently anyway — the silent roll is the
+     * root cause of this file's whole doc-currency debt family. From the
+     * ritual's own recording date forward, every commit whose subject is in
+     * the roll class (`chore(deps):`, or the retired bare "updated libs")
+     * must be cited by its short sha in CHANGELOG.md.
+     *
+     * CI-clone-depth safe: the scan walks whatever history `git log` can
+     * show, so a shallow checkout simply sees fewer commits and can never
+     * false-fail; the phpunit job fetches full depth, which is where the leg
+     * earns its keep. The window starts at the ritual's date so pre-ritual
+     * rolls recorded in prose (the 2026-11-13 `b2c9faa` batch) are not
+     * retro-convicted.
+     */
+    public function testEveryRollCommitSinceTheRitualIsCitedInTheChangelog(): void
+    {
+        $root      = dirname(__DIR__);
+        $changelog = (string) file_get_contents($root . '/CHANGELOG.md');
+
+        // Explicit ISO instant: git's bare-date parser reads "2026-12-02"
+        // as a TIME (20:26) glued to a day, which silently shifts the
+        // window mid-day; the T-form parses as a date at midnight.
+        $gitLog = (string) shell_exec(sprintf(
+            'git -C %s log --since=2026-12-02T00:00:00 --pretty=format:%s 2>/dev/null',
+            escapeshellarg($root),
+            escapeshellarg('%h%x1f%s'),
+        ));
+
+        self::assertNotSame(
+            '',
+            $gitLog,
+            'The roll-discipline scan measured nothing: git log produced no output. The suite'
+            . ' must run inside a git checkout of this repository.',
+        );
+
+        $isShallow = trim((string) shell_exec(
+            'git -C ' . escapeshellarg($root) . ' rev-parse --is-shallow-repository 2>/dev/null'
+        )) === 'true';
+
+        $rollCommits = 0;
+
+        foreach (explode("\n", $gitLog) as $line) {
+            $fields = explode(chr(31), $line, 2);
+
+            if (count($fields) !== 2) {
+                continue;
+            }
+
+            [$sha, $subject] = $fields;
+
+            if (preg_match('/^(chore\(deps\)|updated libs)/i', $subject) !== 1) {
+                continue;
+            }
+
+            ++$rollCommits;
+
+            self::assertStringContainsString(
+                $sha,
+                $changelog,
+                sprintf(
+                    'Roll commit %s ("%s") has no CHANGELOG mention. The roll ritual declared'
+                    . ' 2026-12-02 requires every chore(deps)-class commit to be recorded in'
+                    . ' CHANGELOG.md — a silent roll is how this repository\'s doc-currency debt'
+                    . ' accrues.',
+                    $sha,
+                    $subject,
+                ),
+            );
+        }
+
+        if (!$isShallow) {
+            self::assertGreaterThanOrEqual(
+                3,
+                $rollCommits,
+                'The ritual window (since 2026-12-02) holds at least three roll-class commits'
+                . ' (ee1b90d, 837e350, 35fefe1); a full-history scan finding none means the'
+                . ' class regex or the window moved without this test.',
+            );
+        }
     }
 
     // -----------------------------------------------------------------------

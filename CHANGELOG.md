@@ -12,6 +12,55 @@ nothing existing is ever removed.
 
 ## Unreleased
 
+### 2026-12-23 — CHANGELOG roll currency: the silent 2026-12-16
+roll recorded, corpus censuses rotated, roll discipline given
+teeth (phlix-plugin-example::S-example-023)
+
+- This entry records the 2026-12-16 dependency roll, which landed
+  without one and broke the roll ritual this file declared on
+  2026-12-02 (the forward-policy bullet of the 2026-11-19 entry):
+  every lock move gets a named entry.
+- `837e350` ("updated libs", 2026-12-16) touched `composer.lock`
+  only: `nikic/php-parser` v5.9.0 → v5.10.0, `phpstan/phpstan`
+  2.3.7 → 2.4.0, `phpunit/php-code-coverage` 12.5.8 → 12.5.10,
+  `phpunit/phpunit` 12.5.45 → 12.5.50, `sebastian/comparator`
+  7.1.8 → 7.1.9, `sebastian/complexity` 5.0.0 → 5.0.1, and
+  `myclabs/deep-copy` 1.14.0 dropped from the dev half. The lock
+  goes 32 → 31 packages (5 require + 26 require-dev). This
+  subject is the bare "updated libs" form the 2026-11-19 entry
+  retired; it predates the enforcement added below.
+- `35fefe1` ("chore(deps): update detain/phlix-shared to
+  ^0.60.0; normalize setup-php pin to 4424c9aa", 2026-12-16)
+  advanced `detain/phlix-shared` v0.59.0 → v0.60.0 with the
+  `composer.json` constraint `^0.59.0` → `^0.60.0`, and re-pinned
+  both `shivammathur/setup-php` uses in
+  `.github/workflows/test.yml` from `eb7c497e` to the estate
+  canonical `4424c9aa`. Package count unmoved.
+- `scripts/security-audit-check.php` and
+  `tests/SecurityAuditCheckTest.php`: the two "Measured …
+  committed lock" docblock censuses that carried "32 packages
+  (5 require + 27 require-dev), dated 2026-12-02" rotate to the
+  live lock — 31 (5 + 26), dated 2026-12-23. The floors
+  `MIN_AUDITED_PACKAGES` 28 / `MIN_AUDITED_DEV_PACKAGES` 24 are
+  unchanged: they sit below the live count by design.
+- `tests/SecurityAuditCheckTest.php`: two new guards close the
+  mechanism, not just this instance.
+  `testTheMeasuredCorpusRestatementsMatchTheCommittedLock()`
+  pins every census figure in both files against the committed
+  lock as it stands today (and counts the census sites, so a
+  restatement reworded out of recognition reddens the suite);
+  `testEveryRollCommitSinceTheRitualIsCitedInTheChangelog()`
+  fails when any `chore(deps):`-class commit after the ritual's
+  2026-12-02 date lacks its short sha in this file — a
+  full-history scan finds the three-window roll commits and a
+  shallow CI clone can only see fewer, never false-fail. Teeth
+  proven by mutation: a planned roll commit with no entry
+  reddens the second guard; a docblock figure doctored back to
+  32 reddens the first.
+- `AGENTS.md` and `CLAUDE.md`: both §Known drift items this
+  step cures move to the closed line, and the guard-suite
+  inventory and suite total re-measure with the two new tests.
+
 ### 2026-12-23 — prose micro-fix bundle (phlix-plugin-example::S-example-022)
 
 - README: the loader's "ONLY channel" quote now appears once, under
