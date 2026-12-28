@@ -660,11 +660,14 @@ PHP;
         }
 
         if (!$isShallow) {
-            // Six commits in this window are roll-class on the full history:
-            // three by subject (ee1b90d, 837e350, 35fefe1) and three that
-            // move composer.lock under a fix: subject (2b40855, c5493d0,
-            // 9d78908). A full scan finding fewer than six means the path
-            // arm or the window moved without this test.
+            // At least six commits in this window are roll-class on the
+            // full history: three by subject (ee1b90d, 837e350, 35fefe1)
+            // and three that move composer.lock under a fix: subject
+            // (2b40855, c5493d0, 9d78908). A full scan finding fewer means
+            // the path arm or the window moved without this test. The
+            // floor stays at six: a cure commit citing its own
+            // chore(deps) subject (9cab623) joins the class and moves the
+            // live count, so the pin is the pre-cure floor, not a census.
             self::assertGreaterThanOrEqual(
                 6,
                 $rollCommits,

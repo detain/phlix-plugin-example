@@ -41,6 +41,9 @@ lock rolled, both legs green (owner directive 2026-12-27)
 ### 2026-12-27 — roll-discipline teeth widened to the lock diff;
 three uncited lock moves cited (PHP 8.5 wave cure)
 
+- The cure landed as `9cab623`, which adopted a `chore(deps):`
+  subject for this discipline family — the ritual's citation arm
+  therefore names it here.
 - The wave commit `9d78908` above moved six packages in
   `composer.lock` under a `fix:` subject. The roll-discipline guard
   `testEveryRollCommitSinceTheRitualIsCitedInTheChangelog()`
@@ -77,9 +80,10 @@ three uncited lock moves cited (PHP 8.5 wave cure)
   provider-riding methods; the `unusableGreetingSettings` provider
   has 8 rows, not 9, and `absentGreetingSettings` 1),
   `SecurityAuditCheckTest` 37 methods / 37 cases, suite total 101
-  cases / 551 assertions — the widened guard carries three more
-  citations than its subject-only predecessor, so the assertion
-  count moves from the wave's 548.
+  cases / 552 assertions — the widened guard now convicts seven
+  roll-class commits (three by subject, three by lock diff, plus
+  this cure's own `9cab623` by the subject law it enforces), so
+  the assertion count moves from the wave's 548.
 
 ### 2026-12-23 — CHANGELOG roll currency: the silent 2026-12-16
 roll recorded, corpus censuses rotated, roll discipline given
