@@ -823,7 +823,7 @@ places where the developer-guide tour above lags this template.
 - **PHP >= 8.3** — `composer.json` (`"php": ">=8.3"`) is where
   Composer enforces the floor; the CI matrix
   (`.github/workflows/test.yml`, the `phpunit` job's `php` values)
-  declares it too, exercising both 8.3 and 8.4.
+  declares it too, exercising 8.3, 8.4 and 8.5.
 - **Composer** — pulls the build-time contracts
   (`detain/phlix-shared`) and the gate tooling (PHPUnit, PHPStan,
   PHPCS) that the section below runs.

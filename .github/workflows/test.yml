@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-26.04
     strategy:
       matrix:
-        php: ['8.3', '8.4']
+        php: ['8.3', '8.4', '8.5']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -33,7 +33,7 @@ jobs:
         run: vendor/bin/phpunit --colors=always
 
       # phpunit.xml writes a cobertura report to ./coverage.xml (pcov is enabled above).
-      # Uploaded from a single matrix leg so both PHP versions do not race on the same commit.
+      # Uploaded from a single matrix leg so no PHP version races another on the same commit.
       - name: Upload coverage to Codacy
         uses: codacy/codacy-coverage-reporter-action@89d6c85cfafaec52c72b6c5e8b2878d33104c699
         continue-on-error: true

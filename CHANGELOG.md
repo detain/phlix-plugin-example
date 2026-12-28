@@ -12,6 +12,32 @@ nothing existing is ever removed.
 
 ## Unreleased
 
+### 2026-12-27 — PHP 8.5 compatibility wave: matrix widened,
+lock rolled, both legs green (owner directive 2026-12-27)
+
+- `composer.json` needed no platform cure: `require.php` was
+  already `>=8.3`, there is no `config.platform.php` pin, and
+  `phpunit/phpunit` was already `^12.5` — so the ceiling story
+  was honest before this wave touched the repo.
+- `composer.lock` rolled six dev-half packages to their newest
+  8.3-compatible patches: `phpstan/phpstan` 2.4.0 → 2.4.1,
+  `phpunit/phpunit` 12.5.50 → 12.5.51, `phpunit/php-code-coverage`
+  12.5.10 → 12.5.11, `sebastian/diff` 7.0.1 → 7.0.2,
+  `sebastian/global-state` 8.0.3 → 8.0.5, and
+  `staabm/side-effects-detector` 1.0.5 → 1.0.6. Package count
+  unmoved (31 = 5 require + 26 require-dev), so the corpus
+  censuses stay true.
+- The same lock resolves unchanged under PHP 8.5.14
+  (`php8.5 composer update --dry-run`: nothing to modify), and
+  the full suite plus PHPStan and PHPCS pass on both 8.3.38 and
+  8.5.14 — 101 tests, 548 assertions, zero deprecations on
+  either leg.
+- `.github/workflows/test.yml`: the `phpunit` job matrix grows
+  from `['8.3', '8.4']` to `['8.3', '8.4', '8.5']`; the
+  coverage-upload leg stays pinned to 8.3. The README
+  **Requirements** bullet and the matrix comment follow the
+  widened list.
+
 ### 2026-12-23 — CHANGELOG roll currency: the silent 2026-12-16
 roll recorded, corpus censuses rotated, roll discipline given
 teeth (phlix-plugin-example::S-example-023)
