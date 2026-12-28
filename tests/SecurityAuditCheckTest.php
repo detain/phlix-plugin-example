@@ -49,8 +49,13 @@ use PHPUnit\Framework\TestCase;
  *     and both floors are driven to failure.
  *  5. **Cannot-measure fails.** Missing lock, unparseable lock, missing payload,
  *     empty payload, unparseable payload, unrecognised payload shape, a payload
- *     missing its unreachable-repositories key and an unreachable advisory
- *     repository each exit 1 rather than passing.
+ *     with neither the unreachable-repositories nor the abandoned envelope key
+ *     and an unreachable advisory repository each exit 1 rather than passing.
+ *     Composer omits the reachability key when the list is empty, so its
+ *     absence reads as "all reachable" only against the unconditional
+ *     `abandoned` envelope marker — and the real composer 2.10 clean-audit
+ *     shape (no reachability key at all) is convicted GREEN, not just the
+ *     hand-built one.
  *  6. **The blocking/advisory split holds.** Abandonment and config-ignored
  *     advisories are loud but non-blocking; a real advisory blocks even when
  *     they are present, so the advisory half cannot become decorative.
@@ -1111,6 +1116,47 @@ PHP;
         );
     }
 
+    /**
+     * The reachability guard's two envelope keys must be declared constants
+     * the guard body reads, not re-typed literals — the same shape
+     * {@see testTheReasonEnforcementReadsComposersIgnoreReasonField()} pins
+     * for `ignoreReason`. A literal that drifted from the real composer
+     * output shape would keep both behaviour arms green while asserting on
+     * a key no composer audit ever emits, which is exactly how R2-F2 hid:
+     * the guard asserted a key composer only emits when non-empty.
+     */
+    public function testTheReachabilityGuardReadsDeclaredEnvelopeFieldConstants(): void
+    {
+        $source = (string) file_get_contents(self::SCRIPT);
+
+        self::assertMatchesRegularExpression(
+            "/const UNREACHABLE_REPOS_FIELD = 'unreachable-repositories';/",
+            $source,
+            'The gate must declare the reachability payload key as a constant, and the value '
+            . 'must be the key composer audit emits when the list is non-empty.',
+        );
+
+        self::assertMatchesRegularExpression(
+            "/const ABANDONED_FIELD = 'abandoned';/",
+            $source,
+            'The gate must declare the audit-envelope payload key as a constant, and the value '
+            . 'must be the key composer audit emits unconditionally from MIN_COMPOSER_VERSION.',
+        );
+
+        self::assertStringContainsString(
+            'array_key_exists(UNREACHABLE_REPOS_FIELD, $payload)',
+            $source,
+            'The reachability guard must read the declared constant, not a literal that could '
+            . 'drift from the payload field while both behaviour arms stay green.',
+        );
+
+        self::assertStringContainsString(
+            'array_key_exists(ABANDONED_FIELD, $payload)',
+            $source,
+            'The envelope marker that licenses the key omission must be the declared constant.',
+        );
+    }
+
     // -----------------------------------------------------------------------
     // Cannot-measure must fail, never skip.
     // -----------------------------------------------------------------------
@@ -1173,7 +1219,31 @@ PHP;
         self::assertStringContainsString('has no "advisories" key', $result['output']);
     }
 
-    public function testAPayloadWithoutAnUnreachableRepositoriesKeyFails(): void
+    /**
+     * Finding R2-F2 (2026-12-27): composer emits `unreachable-repositories`
+     * ONLY when the list is non-empty — verified against the upstream
+     * `Auditor` source in every version that has the key (2.9.0 through
+     * 2.10.x), and reproduced live on composer 2.10.1 on this box, where a
+     * clean `composer audit --locked --format=json` printed
+     * `advisories`/`abandoned`/`filter` and no reachability key at all. The
+     * old guard read that omission as "not an audit" and reddened the CI
+     * composer-audit job on a CLEAN lock. The cure accepts the omission as
+     * the empty list only when the payload still proves itself a composer
+     * audit via the unconditional `abandoned` envelope marker; a payload
+     * with NEITHER key is still not an audit and must still fail.
+     */
+    public function testTheRealComposerCleanShapeWithoutReachabilityKeyPasses(): void
+    {
+        $result = $this->runGate(
+            $this->payload(['advisories' => [], 'abandoned' => [], 'filter' => []]),
+            $this->lock(self::MIN_PACKAGES, self::MIN_DEV_PACKAGES),
+        );
+
+        self::assertSame(0, $result['exit'], $result['output']);
+        self::assertStringContainsString('Security audit passed', $result['output']);
+    }
+
+    public function testAPayloadWithoutAnyAuditEnvelopeKeyFails(): void
     {
         $result = $this->runGate(
             $this->payload(['advisories' => []]),
@@ -1181,7 +1251,10 @@ PHP;
         );
 
         self::assertSame(1, $result['exit'], $result['output']);
-        self::assertStringContainsString('has no "unreachable-repositories" key', $result['output']);
+        self::assertStringContainsString(
+            'has neither a "unreachable-repositories" nor an "abandoned" key',
+            $result['output'],
+        );
     }
 
     public function testAMissingComposerBinaryFailsInsteadOfSkipping(): void

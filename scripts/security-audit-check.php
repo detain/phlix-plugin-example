@@ -67,7 +67,8 @@
  * | unreachable advisory repo     | **BLOCKING** — exit 1 (audited nothing)   |
  * | missing / unparseable JSON    | **BLOCKING** — exit 1                     |
  * | corpus below its floor        | **BLOCKING** — exit 1 (audited too little)|
- * | composer absent or < 2.4      | **BLOCKING** — exit 1                     |
+ * | composer absent or < 2.7      | **BLOCKING** — exit 1                     |
+ * | payload with no audit envelope| **BLOCKING** — exit 1 (not an audit)  |
  *
  * Abandonment is not a vulnerability and is usually unfixable from this repo, so
  * it warns rather than blocks: a gate that goes red for a reason nobody here can
@@ -107,8 +108,19 @@
 
 declare(strict_types=1);
 
-/** `composer audit` was added in Composer 2.4; older is unusable. */
-const MIN_COMPOSER_VERSION = '2.4.0';
+/**
+ * The oldest composer whose audit verdict this gate can actually read.
+ *
+ * `composer audit` itself landed in Composer 2.4, but through 2.6 its
+ * `--format=json` payload carried only the `advisories` key — nothing that
+ * distinguishes "clean audit" from "not an audit". Composer 2.7.0 is the
+ * first version to emit the unconditional {@see ABANDONED_FIELD} envelope
+ * marker, and the reachability key ({@see UNREACHABLE_REPOS_FIELD}) is
+ * emitted only when non-empty in every version that has it. Older than
+ * 2.7.0 is unusable for this gate's fail-loud doctrine: it cannot measure
+ * what it would be asserting.
+ */
+const MIN_COMPOSER_VERSION = '2.7.0';
 
 /**
  * The composer arguments the audit is invoked with.
@@ -134,6 +146,30 @@ const AUDIT_ARGUMENTS = ['audit', '--locked', '--format=json', '--no-interaction
  * enforcement reads the real payload field rather than pattern-matching prose.
  */
 const IGNORE_REASON_FIELD = 'ignoreReason';
+
+/**
+ * The payload key carrying the list of advisory repositories the audit could
+ * not reach. Composer emits it ONLY when that list is non-empty (verified
+ * against the upstream `Auditor` source in every version that has the key,
+ * 2.9.0 through 2.10.x), so a clean audit legitimately lacks it. Declared as
+ * a constant so
+ * {@see \Phlix\PluginExample\Tests\SecurityAuditCheckTest} can pin the
+ * enforcement against the real composer output shape rather than a re-typed
+ * literal that could drift from the field while both behaviour arms stay
+ * green — the same reason {@see IGNORE_REASON_FIELD} exists.
+ */
+const UNREACHABLE_REPOS_FIELD = 'unreachable-repositories';
+
+/**
+ * The payload key composer audit emits UNCONDITIONALLY in `--format=json`
+ * from 2.7.0 (verified against the upstream `Auditor` source, 2.7.0 through
+ * 2.10.x) — the reason {@see MIN_COMPOSER_VERSION} sits at 2.7.0. It is the
+ * envelope marker: with the `advisories` key already proven by
+ * {@see decodePayload()}, its presence is what lets the gate read the
+ * absence of {@see UNREACHABLE_REPOS_FIELD} as "every repository was
+ * reachable" instead of "this is not a composer audit".
+ */
+const ABANDONED_FIELD = 'abandoned';
 
 /**
  * The S440 estate-census lane token of this repository, declared HERE as
@@ -655,7 +691,13 @@ function assertComposerCanAudit(string $composerBin): string
 
     if (version_compare($version, MIN_COMPOSER_VERSION, '<')) {
         fail(
-            sprintf('Composer %s is too old — `composer audit` was added in %s.', $version, MIN_COMPOSER_VERSION),
+            sprintf(
+                'Composer %s is too old — `composer audit` exists since 2.4, but its JSON payload only '
+                . 'became self-identifying (unconditional "%s" key) in %s.',
+                $version,
+                ABANDONED_FIELD,
+                MIN_COMPOSER_VERSION,
+            ),
             'Pin a newer composer in the setup-php step (tools: composer:v2).',
         );
     }
@@ -925,16 +967,40 @@ $payload = decodePayload($raw, $origin);
 // Same rule as the corpus floor: cannot-measure must fail, never pass.
 // ---------------------------------------------------------------------------
 
-if (!array_key_exists('unreachable-repositories', $payload)) {
+// Composer emits the reachability key only when the list is non-empty, so a
+// clean audit legitimately lacks it — the pre-2026-12-27 reading ("always
+// emits one") was false in every composer version, and this guard reddened a
+// CLEAN audit under composer 2.9+/2.10 (finding R2-F2). Absence therefore
+// reads as the empty list only when the payload still proves itself a
+// composer audit: the ABANDONED_FIELD envelope marker is emitted
+// unconditionally from MIN_COMPOSER_VERSION through 2.10. A payload with
+// neither key is not an audit, and the doctrine is unchanged — cannot-measure
+// must fail, never pass.
+if (array_key_exists(UNREACHABLE_REPOS_FIELD, $payload)) {
+    $unreachable = toStringList($payload[UNREACHABLE_REPOS_FIELD]);
+} elseif (array_key_exists(ABANDONED_FIELD, $payload)) {
+    $unreachable = [];
+} else {
     fail(
-        sprintf('Audit payload from %s has no "unreachable-repositories" key.', $origin),
-        'composer audit --format=json always emits one, so this is not a composer audit',
+        sprintf(
+            'Audit payload from %s has neither a "%s" nor an "%s" key.',
+            $origin,
+            UNREACHABLE_REPOS_FIELD,
+            ABANDONED_FIELD,
+        ),
+        sprintf(
+            'composer audit omits "%s" only when the list is empty and still emits "%s" unconditionally',
+            UNREACHABLE_REPOS_FIELD,
+            ABANDONED_FIELD,
+        ),
+        sprintf(
+            'from composer %s onward, so a payload with neither key is not a composer audit',
+            MIN_COMPOSER_VERSION,
+        ),
         'payload and the gate cannot tell whether every advisory repository was reachable.',
         'Failing rather than assuming "all repositories were reachable".',
     );
 }
-
-$unreachable = toStringList($payload['unreachable-repositories']);
 
 if ($unreachable !== []) {
     $names = [];
@@ -1017,7 +1083,7 @@ if ($ignored !== []) {
     );
 }
 
-$abandoned = toStringMap($payload['abandoned'] ?? []);
+$abandoned = toStringMap($payload[ABANDONED_FIELD] ?? []);
 
 if ($abandoned !== []) {
     $lines = [];

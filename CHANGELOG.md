@@ -12,6 +12,48 @@ nothing existing is ever removed.
 
 ## Unreleased
 
+### 2026-12-27 — audit-gate composer-envelope cure and gate logs
+re-saved at the cure round's own tree
+(phlix-plugin-example::S-example-023, review findings R2-C1 / R2-F1 / R2-F2)
+
+- R2-F2: the security-audit gate reddened a CLEAN audit under composer
+  2.9+/2.10. Its reachability guard demanded the payload carry an
+  `unreachable-repositories` key, but composer emits that key only when
+  the list is NON-EMPTY (verified against the upstream `Auditor`
+  source in every version that has it, 2.9.0 through 2.10.x, and
+  reproduced live on composer 2.10.1 on this box: a clean
+  `composer audit --locked --format=json` prints `advisories`,
+  `abandoned` and `filter`, and no reachability key). The CI
+  `composer-audit` job — the never-neuterable final job — therefore
+  failed on every push. Cure: absence of the key reads as the empty
+  list only when the payload still proves itself a composer audit via
+  the `abandoned` key, which `Auditor` emits unconditionally from
+  2.7.0 (also verified against upstream 2.7.0 through 2.10.x); a
+  payload with NEITHER key still exits 1, so cannot-measure still
+  fails loud. Both keys are now declared constants
+  (`UNREACHABLE_REPOS_FIELD`, `ABANDONED_FIELD`) that the guard body
+  reads, pinned by a new test in the shape of the `IGNORE_REASON_FIELD`
+  law, and composer 2.10's real clean shape is convicted green by a new
+  fixture test.
+- `MIN_COMPOSER_VERSION` 2.4.0 → 2.7.0: the floor now matches the
+  oldest composer whose JSON payload the gate can actually read as
+  self-identifying. 2.4 through 2.6 emitted only `advisories`, so at
+  those versions the gate could not distinguish a clean audit from a
+  non-audit payload — exactly the assumption its doctrine forbids.
+- R2-C1 / R2-F1: the wave and the two cure commits (`9cab623`,
+  `add221f`) claimed green totals that no saved log covered — every
+  gate log under `/tmp/px-85-phlix-plugin-example/` predated the cure
+  commits. The full battery has been re-run once per PHP leg on this
+  round's tree and saved there with `-cure` names: phpunit, phpstan
+  level 9, phpcs, the live security-audit gate, `composer validate`
+  and a `composer update --dry-run` on 8.3.38 and 8.5.14.
+- Re-derived after this cure: `SecurityAuditCheckTest` 39 methods /
+  39 cases (the reachability family moved 1 → 3 tests), suite total
+  103 cases / 561 assertions; `AGENTS.md` and `CLAUDE.md` restate it.
+  The wave entry's 548 and the prior cure round's 551/552 claims stay
+  in this file verbatim as the historical record; the `-cure` logs
+  are the evidence for the tree they were run on.
+
 ### 2026-12-27 — PHP 8.5 compatibility wave: matrix widened,
 lock rolled, both legs green (owner directive 2026-12-27)
 
