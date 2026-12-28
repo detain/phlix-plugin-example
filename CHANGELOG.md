@@ -12,6 +12,32 @@ nothing existing is ever removed.
 
 ## Unreleased
 
+### 2026-12-28 — owner namespace law adjudicated and codified
+(phlix-plugin-example::S-example-026)
+
+- The estate's open naming question — flat `Phlix\Plugin<NsSuffix>\`
+  root vs the three-segment `Phlix\Plugins\<Category>\<Name>\` root
+  some siblings carry — is decided: the flat root is the standard
+  for every new plugin, and the deeper roots of anilist, lastfm,
+  omdb, trakt and musicbrainz are grandfathered; nothing migrates.
+  Owner ruling 2026-12-27, recorded `go` in the rulings ledger
+  2026-12-28.
+- README **Fork as a starter** now opens with the law: the flat
+  root, a `Phlix\Plugin<NsSuffix>\Tests\` dev map, a role-named
+  entry class (`TmdbMetadataProvider`, not `TmdbPlugin`), the
+  grandfathering, the 2026-12-28 estate census (15 of 20 published
+  plugin roots already two-segment), and the fact that nothing
+  enforces a root host-side — `PluginLoader::enable()`
+  instantiates whatever FQCN `plugin.json` `entry` names once
+  `class_exists()` resolves it.
+- The `fork-as-starter` skill carries the same rule as its first
+  Critical bullet, in both trees (`.claude/` and the `.opencode/`
+  twin, per the parity law), so the skills, the README and the
+  teaching surfaces state exactly one naming law.
+- No code, manifest or `composer.json` moved: re-rooting was not
+  the chosen branch of the ruling, so no migration step is owed
+  before the next release cut.
+
 ### 2026-12-27 — audit-gate composer-envelope cure and gate logs
 re-saved at the cure round's own tree
 (phlix-plugin-example::S-example-023, review findings R2-C1 / R2-F1 / R2-F2)

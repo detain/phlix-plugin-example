@@ -14,6 +14,7 @@ Turn this reference repo into a fresh `phlix-plugin-<slug>` package. Six files c
 
 ## Critical
 
+- **Namespace law for new plugins** (owner ruling 2026-12-27, recorded `go` for `phlix-plugin-example::S-example-026`): the flat two-segment root `Phlix\Plugin<NsSuffix>\` taught below IS the estate standard for a new plugin, with `Phlix\Plugin<NsSuffix>\Tests\` over `tests/` and a role-named entry class (`TmdbMetadataProvider`, not `TmdbPlugin`). The deeper roots some older siblings carry — `Phlix\Plugins\<Category>\<Name>\` (anilist, lastfm, omdb, trakt) and `Phlix\Plugin\<Name>\` (musicbrainz), each with a `<Name>Plugin` entry class — are **grandfathered**: they keep their shape, nothing migrates, and no new package starts there. The law is documentation-only: `PluginLoader::enable()` instantiates whatever FQCN `plugin.json` `entry` names once `class_exists()` resolves it. The full statement is README **Fork as a starter**; keep this skill, its `.opencode` twin and the README telling one rule.
 - The plugin slug MUST start with `phlix-plugin-` (e.g. `phlix-plugin-tmdb`). Enforced by convention in `plugin.json` `name`; reject any slug that does not.
 - The PSR-4 namespace prefix in `composer.json`, the `namespace` line in `src/`, the `use` import + class reference in `tests/`, and the `entry` FQCN in `plugin.json` MUST all agree. A mismatch on any one yields `Class "..." not found`.
 - Reset `plugin.json` `version` to `"0.1.0"` — you are starting a new package, not continuing this one. Never carry over `0.1.0`→higher history.

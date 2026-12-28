@@ -658,6 +658,28 @@ triad cannot see — invalidating your own caches on
 This repository is intentionally small (one PHP class, three test files
 plus a bootstrap) so you can copy it as the seed for your own plugin:
 
+**Namespace law for new plugins** — owner ruling 2026-12-27, recorded as
+`go` for `phlix-plugin-example::S-example-026`. A new plugin roots its
+code at the **flat two-segment prefix** `Phlix\Plugin<NsSuffix>\` —
+StudlyCase of your slug, so `phlix-plugin-tmdb` becomes
+`Phlix\PluginTmdb\` — with `Phlix\PluginTmdb\Tests\` over `tests/`, and
+names its entry class for its role (`TmdbMetadataProvider`, not
+`TmdbPlugin`). Steps 2–5 below rewrite that root in lockstep. The
+three-segment `Phlix\Plugins\<Category>\<Name>\` root (anilist,
+lastfm, omdb, trakt), the `Phlix\Plugin\<Name>\` root (musicbrainz),
+and the `<Name>Plugin` entry class that predates them, are
+**grandfathered**: the five older siblings keep their shape, nothing
+migrates, and no new package starts there. Census
+measured on the estate checkouts 2026-12-28: 15 of the 20 published
+plugin roots are already two-segment — 12 of those omit the `Plugin`
+prefix (`Phlix\Jade\`, `Phlix\Anidb\`), which the law asks a *new* root
+not to copy, because a prefix-less root is hard to tell apart from the
+server's own `Phlix\Plugins\` tree at a glance. Nothing enforces any of
+this host-side: `PluginLoader::enable()` instantiates whatever FQCN
+`plugin.json` `entry` names, once `class_exists()` proves the autoloader
+resolves it — so the root is a documentation convention, and this is the
+one it keeps.
+
 1. **Fork** or `git clone` this repo, then rename the new directory.
 2. Edit **`plugin.json`** — pick a new `name` (must start with
    `phlix-plugin-`), set `version`, change `entry` to your FQCN, and
