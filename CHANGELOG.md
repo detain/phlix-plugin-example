@@ -38,6 +38,49 @@ lock rolled, both legs green (owner directive 2026-12-27)
   **Requirements** bullet and the matrix comment follow the
   widened list.
 
+### 2026-12-27 — roll-discipline teeth widened to the lock diff;
+three uncited lock moves cited (PHP 8.5 wave cure)
+
+- The wave commit `9d78908` above moved six packages in
+  `composer.lock` under a `fix:` subject. The roll-discipline guard
+  `testEveryRollCommitSinceTheRitualIsCitedInTheChangelog()`
+  classified roll commits by subject regex
+  (`^(chore\(deps\)|updated libs)`), so the lock move was never
+  looked at and the wave entry above carried no short-sha citation
+  for it — the same structural hole that let the silent 2026-12-16
+  roll (`837e350`) land uncited, closed by S-example-023 only on
+  its symptom.
+- Cure: the guard now classifies by what a commit does, with two
+  arms — any commit whose diff touches `composer.lock` (whatever
+  subject it carries) plus the old subject class, kept so a
+  roll-class commit that moves no lock stays in reach. The
+  `chore(deps):` subject law of the 2026-11-19 forward-policy
+  bullet still stands for new rolls; the path arm gives the guard
+  teeth where a subject misses the law. A deliberate subject move
+  is now caught by the diff, not by wording.
+- This entry cites the other two lock-touching commits in the
+  ritual window that the widened arm convicts, both
+  content-hash-only moves with no package resolution change (the
+  package set is byte-identical in each): `2b40855` refreshed the
+  hash for the `psr/log` `require` added by the S-example-009
+  diagnostics move, and `c5493d0` refreshed it for the
+  `psr/container` constraint widening of S-example-025 (no
+  resolution change — `detain/phlix-shared` pins `^2.0`, so the
+  lock still resolves 2.x).
+- Roll currency propagated to the agent-doc surfaces: `AGENTS.md`
+  and `CLAUDE.md` restated `HelloMetadataProviderTest.php` at 31
+  methods / 45 cases and a 95-case suite, stale since `2b40855`
+  grew the file; both now restate the measured truth (the
+  roll-ritual law requires re-deriving counts at every roll, and
+  the wave re-measured without propagating). Re-derived after this
+  cure: `HelloMetadataProviderTest` 37 methods / 51 cases (three
+  provider-riding methods; the `unusableGreetingSettings` provider
+  has 8 rows, not 9, and `absentGreetingSettings` 1),
+  `SecurityAuditCheckTest` 37 methods / 37 cases, suite total 101
+  cases / 551 assertions — the widened guard carries three more
+  citations than its subject-only predecessor, so the assertion
+  count moves from the wave's 548.
+
 ### 2026-12-23 — CHANGELOG roll currency: the silent 2026-12-16
 roll recorded, corpus censuses rotated, roll discipline given
 teeth (phlix-plugin-example::S-example-023)

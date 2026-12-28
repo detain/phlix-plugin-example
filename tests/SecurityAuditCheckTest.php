@@ -559,14 +559,25 @@ PHP;
 
     /**
      * S-example-023 — roll discipline enforced by history, not by prose.
+     * Widened by the 2026-12-27 wave cure: classification is now by what a
+     * commit DOES, not by what its subject SAYS.
      *
      * The CHANGELOG declared the roll ritual on 2026-12-02: a dependency roll
      * adopts a `chore(deps):` subject and gets an entry. The 2026-12-16 pair
      * (`837e350`, `35fefe1`) landed silently anyway — the silent roll is the
-     * root cause of this file's whole doc-currency debt family. From the
-     * ritual's own recording date forward, every commit whose subject is in
-     * the roll class (`chore(deps):`, or the retired bare "updated libs")
-     * must be cited by its short sha in CHANGELOG.md.
+     * root cause of this file's whole doc-currency debt family. From the ritual's
+     * own recording date forward, every roll-class commit must be cited by its
+     * short sha in CHANGELOG.md.
+     *
+     * Roll-class membership has two arms. The first is the path arm: any commit
+     * whose diff touches composer.lock is a lock move whatever prefix it
+     * carries. Subject-only classification was the hole the 2026-12-27 wave
+     * commit `9d78908` fell through — six packages advanced under a `fix:`
+     * subject, and a guard keyed to the subject never looked at it, so the roll
+     * went uncited. The second arm is the old subject class (`chore(deps):`, or
+     * the retired bare "updated libs"), kept as a union so a roll-class commit
+     * that moves no lock (a CI-pin `chore(deps):` like `35fefe1`'s setup-php
+     * normalization) stays in reach.
      *
      * CI-clone-depth safe: the scan walks whatever history `git log` can
      * show, so a shallow checkout simply sees fewer commits and can never
@@ -596,6 +607,20 @@ PHP;
             . ' must run inside a git checkout of this repository.',
         );
 
+        // Path arm: the commits whose diff touches the lock. Same window,
+        // same %h abbreviation as the subject scan above, so shas compare
+        // byte-for-byte between the two lists.
+        $lockLog = trim((string) shell_exec(sprintf(
+            'git -C %s log --since=2026-12-02T00:00:00 --pretty=format:%%h -- composer.lock 2>/dev/null',
+            escapeshellarg($root),
+        )));
+
+        $lockTouched = [];
+
+        foreach ($lockLog === '' ? [] : explode("\n", $lockLog) as $lockSha) {
+            $lockTouched[$lockSha] = true;
+        }
+
         $isShallow = trim((string) shell_exec(
             'git -C ' . escapeshellarg($root) . ' rev-parse --is-shallow-repository 2>/dev/null'
         )) === 'true';
@@ -611,7 +636,10 @@ PHP;
 
             [$sha, $subject] = $fields;
 
-            if (preg_match('/^(chore\(deps\)|updated libs)/i', $subject) !== 1) {
+            $isRoll = isset($lockTouched[$sha])
+                || preg_match('/^(chore\(deps\)|updated libs)/i', $subject) === 1;
+
+            if (!$isRoll) {
                 continue;
             }
 
@@ -622,9 +650,9 @@ PHP;
                 $changelog,
                 sprintf(
                     'Roll commit %s ("%s") has no CHANGELOG mention. The roll ritual declared'
-                    . ' 2026-12-02 requires every chore(deps)-class commit to be recorded in'
-                    . ' CHANGELOG.md — a silent roll is how this repository\'s doc-currency debt'
-                    . ' accrues.',
+                    . ' 2026-12-02 requires every lock move and every chore(deps)-class commit'
+                    . ' to be recorded in CHANGELOG.md — a silent roll is how this repository\'s'
+                    . ' doc-currency debt accrues.',
                     $sha,
                     $subject,
                 ),
@@ -632,12 +660,17 @@ PHP;
         }
 
         if (!$isShallow) {
+            // Six commits in this window are roll-class on the full history:
+            // three by subject (ee1b90d, 837e350, 35fefe1) and three that
+            // move composer.lock under a fix: subject (2b40855, c5493d0,
+            // 9d78908). A full scan finding fewer than six means the path
+            // arm or the window moved without this test.
             self::assertGreaterThanOrEqual(
-                3,
+                6,
                 $rollCommits,
-                'The ritual window (since 2026-12-02) holds at least three roll-class commits'
-                . ' (ee1b90d, 837e350, 35fefe1); a full-history scan finding none means the'
-                . ' class regex or the window moved without this test.',
+                'The ritual window (since 2026-12-02) holds at least six roll-class commits'
+                . ' (ee1b90d, 837e350, 35fefe1, 2b40855, c5493d0, 9d78908); a full-history scan'
+                . ' finding fewer means the class arms or the window moved without this test.',
             );
         }
     }
